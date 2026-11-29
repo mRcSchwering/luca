@@ -202,12 +202,12 @@ class GrowthRateUpdater(StateMixin):
     """Calculate growth rate based on cell generations in generations per second"""
 
     def __init__(self, world: ms.World, t0: float) -> None:
-        self.g0 = float(world.cells.generations[world.cells.alive].mean())
+        self.g0 = float(world.cells.generations[world.cells.alive].float().mean())
         self.t0 = t0
         self.value = 0.0
 
     def __call__(self, exp: "Experiment") -> float:
-        g1 = float(exp.world.cells.generations[exp.world.cells.alive].mean())
+        g1 = float(exp.world.cells.generations[exp.world.cells.alive].float().mean())
         value = (g1 / self.g0) / (exp.time - self.t0)
         self.g0 = g1
         self.t0 = exp.time

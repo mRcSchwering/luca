@@ -1,8 +1,6 @@
 import json
 from pathlib import Path
 
-_energy_mins = {d: 0.1 for d in ("ATP", "NADPH", "QH2", "Fe-red", "FADH2", "Fd-red")}
-
 
 class StateMixin:
     """Adds saving/loading states"""
@@ -11,11 +9,12 @@ class StateMixin:
         return statedir / f"{type(self).__name__}.json"
 
     def _get_simple_attrs(self) -> list[str]:
-        types = (int, float, str, dict, list, tuple)
-        return [d for d in dir(self) if isinstance(d, types)]
+        types = (int, float, str)
+        return [d for d in dir(self) if isinstance(getattr(self, d), types) and d[:2] != "__"]
 
     def _get_mixin_attrs(self) -> list[str]:
-        return [d for d in dir(self) if isinstance(d, StateMixin)]
+        # NOTE: lists/tuples/dicts of StateMixin are not saved / must be stateless
+        return [d for d in dir(self) if isinstance(getattr(self, d), StateMixin) and d[:2] != "__"]
 
     def save_state(self, statedir: Path) -> None:
         for attr in self._get_mixin_attrs():
@@ -24,6 +23,8 @@ class StateMixin:
         file = self._get_file(statedir)
         simple_attrs = self._get_simple_attrs()
         data = {d: getattr(self, d) for d in simple_attrs}
+
+        statedir.mkdir(parents=True, exist_ok=True)
         file.write_text(json.dumps(data))
 
     def load_state(self, statedir: Path) -> None:
