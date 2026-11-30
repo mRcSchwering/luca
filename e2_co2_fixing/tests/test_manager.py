@@ -160,7 +160,7 @@ def test_monitor_logs_reverts_multiple_times(tmp_path: Path, exp: Experiment) ->
 
 
 def test_manager_run_completes(tmp_path: Path) -> None:
-    world = ms.World(chemistry=chemistry)
+    world = ms.World(chemistry=chemistry, culture_kwargs={"map_size": 5})
     stub = _StubExperiment(world=world, time_step=7, finish_at=6)
     exp = cast(Experiment, stub)
 
@@ -195,7 +195,7 @@ def test_manager_run_rolls_back_then_completes(tmp_path: Path) -> None:
     # Scenario: first trial stalls (no progress for >max_time steps); manager rolls back
     # to the initial t=0 checkpoint, resets the stopper, and the second trial completes.
     # time_step=7 and max_time=10 fails after 2 steps, rolls back, then we complete
-    world = ms.World(chemistry=chemistry)
+    world = ms.World(chemistry=chemistry, culture_kwargs={"map_size": 5})
     stub = _StubExperiment(world=world, time_step=7, finish_at=3)
     exp = cast(Experiment, stub)
 
@@ -220,7 +220,7 @@ def test_manager_run_rolls_back_then_completes(tmp_path: Path) -> None:
 
 
 def test_manager_run_fails(tmp_path: Path) -> None:
-    world = ms.World(chemistry=chemistry)
+    world = ms.World(chemistry=chemistry, culture_kwargs={"map_size": 5})
     stub = _StubExperiment(world=world, time_step=7, finish_at=3)
     exp = cast(Experiment, stub)
 

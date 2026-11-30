@@ -19,7 +19,7 @@ class EnergyKiller(StateMixin):
 
     def __call__(self, exp: "Experiment") -> None:
         masks = [exp.world.cells.molecules[:, i] < v for i, v in self.i2v.items()]
-        mask = torch.stack(masks).all(dim=0)
+        mask = torch.stack(masks).any(dim=0)
         exp.world.kill_cells(mask=mask)
 
 
@@ -57,6 +57,7 @@ class XReplicator(StateMixin):
         mask = energy_mask & x_mask
         divided = exp.world.divide_cells(mask=mask)
 
+        cell_molecules = exp.world.cells.molecules
         cell_molecules[divided, self.i_x] -= self.x_cost / 2
         cell_molecules[divided, self.i_x].clamp_(0)
 
@@ -101,7 +102,9 @@ class Passager(StateMixin):
         if n <= self.confl_range[1] * exp.world.culture.map_size**2:
             return False
 
-        mask = exp.world.frand(exp.world.cells.c) > self.confl_range[0]
+        min_cells = self.confl_range[0] * exp.world.culture.map_size**2
+        keep_prob = min_cells / n
+        mask = exp.world.frand(exp.world.cells.c) > keep_prob
         exp.world.kill_cells(mask=mask)
         exp.world.resuspend_cells()
         return True
@@ -179,23 +182,24 @@ class GenomeEditor(StateMixin):
 
 
 class ProgressorKwargs(TypedDict, total=False):
-    n_passages: int
-    min_gr: float
+    target_gen: float
 
 
-# TODO: rather use generations for progress
+# TODO: change name and tests
 class PassageProgressor(StateMixin):
-    """Progress linearly through n passages with minimum growth rate"""
+    """Track normalized progress based on average living-cell generations"""
 
-    def __init__(self, n_passages: int = 10, min_gr: float = 0.0) -> None:
-        self.n_passages = n_passages
-        self.min_gr = min_gr
-        self.valid_passages = 0
+    def __init__(self, target_gen: float = 10.0) -> None:
+        self.target_gen = target_gen
 
     def __call__(self, exp: "Experiment") -> float:
-        if exp.growth_rate >= self.min_gr:
-            self.valid_passages += 1
-        return min(1.0, self.valid_passages / self.n_passages)
+        cells = exp.world.cells
+        generations = cells.generations[cells.alive].float()
+        if generations.numel() == 0:
+            return 0.0
+
+        average_gen = float(generations.mean())
+        return min(1.0, average_gen / self.target_gen)
 
 
 class GrowthRateUpdater(StateMixin):

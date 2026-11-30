@@ -1,0 +1,201 @@
+import magicsoup as ms
+import pytest
+import torch
+
+from src.chemistry import chemistry, cofactors, substrates
+from src.experiment import (
+    EnergyKiller,
+    EnergyTaxer,
+    Experiment,
+    GenomeEditor,
+    MediaWell,
+    Mutator,
+    PassageProgressor,
+    Passager,
+    XReplicator,
+)
+
+
+@pytest.fixture
+def world() -> ms.World:
+    world = ms.World(chemistry=chemistry, culture_kwargs={"map_size": 5})
+    n_cells = len(EnergyKiller(chem=chemistry).i2v) + 1
+    world.spawn_cells(genomes=[ms.random_genome(100) for _ in range(n_cells)])
+    return world
+
+
+@pytest.fixture
+def exp(world: ms.World) -> Experiment:
+    return Experiment(world=world)
+
+
+def test_energy_killer(exp: Experiment) -> None:
+    killer = EnergyKiller(chem=chemistry)
+    n_cells = len(killer.i2v) + 1
+    world = exp.world
+
+    for i in killer.i2v:
+        world.cells.molecules[:n_cells, i] = 1.0
+    for cell_idx, (i, minimum) in enumerate(killer.i2v.items(), start=1):
+        world.cells.molecules[cell_idx, i] = minimum / 2
+
+    killer(exp)
+
+    expected_alive = torch.tensor([True] + [False] * (n_cells - 1))
+    assert torch.equal(world.cells.alive[:n_cells], expected_alive)
+
+
+def test_energy_taxer(exp: Experiment) -> None:
+    world = exp.world
+    i_atp = chemistry.molname_2_idx["ATP"]
+    world.cells.molecules[:2, i_atp] = torch.tensor([0.015, 0.005])
+    world.cells.proteins[:2] = torch.tensor([1, 2])
+
+    EnergyTaxer(chem=chemistry)(exp)
+
+    assert torch.allclose(world.cells.molecules[:2, i_atp], torch.tensor([0.005, 0.0]))
+
+
+def test_x_replicator(exp: Experiment) -> None:
+    world = exp.world
+    replicator = XReplicator(chem=chemistry)
+    n_cells = len(replicator.i2v) + 2
+    n_missing = n_cells - int(world.cells.alive.sum())
+    world.spawn_cells(genomes=[ms.random_genome(100) for _ in range(n_missing)])
+    i_x = chemistry.molname_2_idx["X"]
+    cellmols = world.cells.molecules
+
+    for i in replicator.i2v:
+        cellmols[:n_cells, i] = 1.0
+    cellmols[:n_cells, i_x] = torch.tensor([6.0, 5.0] + [6.0] * len(replicator.i2v))
+    for cell_idx, (i, minimum) in enumerate(replicator.i2v.items(), start=2):
+        cellmols[cell_idx, i] = minimum / 2
+
+    divided = replicator(exp)
+    cellmols = world.cells.molecules
+
+    expected_parents = torch.tensor([True, False] + [False] * len(replicator.i2v))
+    assert torch.equal(divided[:n_cells], expected_parents)
+    assert int(divided.sum()) == 2
+    assert int(world.cells.alive.sum()) == n_cells + 1
+    assert torch.allclose(cellmols[divided, i_x], torch.tensor([0.5, 0.5]))
+    assert cellmols[1, i_x] == 5.0
+    assert torch.equal(cellmols[2:n_cells, i_x], torch.full((len(replicator.i2v),), 6.0))
+
+
+def test_mutator(exp: Experiment, monkeypatch: pytest.MonkeyPatch) -> None:
+    mutator = Mutator(progress_range=(0.2, 0.8), factor=10)
+    calls: list[ms.Mutator] = []
+
+    def record_mutation(mask: torch.Tensor, mutator: ms.Mutator | None = None) -> None:
+        calls.append(mutator or exp.world.mutator)
+
+    monkeypatch.setattr(exp.world, "mutate_cells", record_mutation)
+    divided = torch.zeros(exp.world.cells.c, dtype=torch.bool)
+
+    for progress in (0.1, 0.5, 0.9):
+        exp.progress = progress
+        mutator(exp, divided)
+
+    baseline = exp.world.mutator
+    assert calls[0] is baseline
+    assert calls[1].sub_rate == pytest.approx(baseline.sub_rate * 10)
+    assert calls[1].indel_rate == pytest.approx(baseline.indel_rate * 10)
+    assert calls[1].break_rate == pytest.approx(baseline.break_rate * 10)
+    assert calls[2] is baseline
+
+
+def test_passager(monkeypatch: pytest.MonkeyPatch) -> None:
+    map_size = 50
+    world = ms.World(chemistry=chemistry, culture_kwargs={"map_size": map_size})
+    n_cells = int(map_size**2 * 0.65)
+    genome = ms.random_genome(100)
+    world.spawn_cells(genomes=[genome] * n_cells)
+    exp = Experiment(world=world)
+
+    resuspend_calls = 0
+
+    def track_resuspension(mask: torch.Tensor | None = None) -> None:
+        nonlocal resuspend_calls
+        resuspend_calls += 1
+
+    monkeypatch.setattr(world, "resuspend_cells", track_resuspension)
+    passager = Passager(confl_range=(0.2, 0.7))
+
+    assert not passager(exp)
+    assert resuspend_calls == 0
+
+    n_cells = int(map_size**2 * 0.75)
+    world.spawn_cells(genomes=[genome] * (n_cells - world.cells.get_n_cells()))
+    assert passager(exp)
+    confluency = world.cells.get_n_cells() / map_size**2
+    assert confluency == pytest.approx(0.2, abs=0.025)
+    assert resuspend_calls == 1
+
+
+def test_media_well(exp: Experiment) -> None:
+    molecule_map = exp.world.culture.molecule_map
+    molecule_map.fill_(0.0)
+
+    MediaWell(chem=chemistry)(exp)
+
+    expected = torch.full_like(molecule_map, 0.1)
+    for molecule in cofactors:
+        expected[chemistry.molname_2_idx[molecule.name]] = 1.0
+    for molecule in substrates:
+        expected[chemistry.molname_2_idx[molecule.name]] = 10.0
+
+    assert torch.allclose(molecule_map, expected)
+
+
+def test_genome_editor(exp: Experiment, monkeypatch: pytest.MonkeyPatch) -> None:
+    editor = GenomeEditor(world=exp.world, progress_gt=0.5)
+    update_calls = 0
+
+    def track_update(genomes: ms.StrArray, idxs: torch.Tensor) -> None:
+        nonlocal update_calls
+        update_calls += 1
+
+    monkeypatch.setattr(exp.world.cells, "update_genomes", track_update)
+
+    for progress in (0.4, 0.5):
+        exp.progress = progress
+        editor(exp)
+    assert update_calls == 0
+
+    exp.progress = 0.6
+    editor(exp)
+    assert update_calls == 1
+
+    exp.progress = 0.9
+    editor(exp)
+    assert update_calls == 1
+
+
+def test_passage_progressor_uses_average_generations_of_living_cells(exp: Experiment) -> None:
+    world = exp.world
+    alive_idxs = world.cells.alive.nonzero(as_tuple=True)[0]
+    kill_mask = torch.zeros_like(world.cells.alive)
+    kill_mask[alive_idxs[-1]] = True
+    world.kill_cells(mask=kill_mask)
+
+    alive = world.cells.alive
+    n_alive = int(alive.sum())
+    target_gen = float(2 * (n_alive + 1))
+    world.cells.generations[~alive] = 1000
+    world.cells.generations[alive] = torch.arange(
+        2,
+        2 * (n_alive + 1),
+        2,
+        dtype=world.cells.generations.dtype,
+        device=world.cells.generations.device,
+    )
+    progressor = PassageProgressor(target_gen=target_gen)
+
+    assert progressor(exp) == pytest.approx(0.5)
+
+    world.cells.generations[alive] = target_gen * 2
+    assert progressor(exp) == 1.0
+
+    world.cells.generations[alive] = 0
+    assert progressor(exp) == 0.0
