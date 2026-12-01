@@ -1,3 +1,4 @@
+import math
 from collections.abc import Callable
 from typing import TypedDict
 
@@ -185,8 +186,7 @@ class ProgressorKwargs(TypedDict, total=False):
     target_gen: float
 
 
-# TODO: change name and tests
-class PassageProgressor(StateMixin):
+class GenerationProgressor(StateMixin):
     """Track normalized progress based on average living-cell generations"""
 
     def __init__(self, target_gen: float = 10.0) -> None:
@@ -203,17 +203,22 @@ class PassageProgressor(StateMixin):
 
 
 class GrowthRateUpdater(StateMixin):
-    """Calculate growth rate based on cell generations in generations per second"""
+    """Calculate growth rate based on cell counts"""
 
     def __init__(self, world: ms.World, t0: float) -> None:
-        self.g0 = float(world.cells.generations[world.cells.alive].float().mean())
+        self.n0 = world.cells.get_n_cells()
         self.t0 = t0
-        self.value = 0.0
 
     def __call__(self, exp: "Experiment") -> float:
-        g1 = float(exp.world.cells.generations[exp.world.cells.alive].float().mean())
-        value = (g1 / self.g0) / (exp.time - self.t0)
-        self.g0 = g1
+        n1 = exp.world.cells.get_n_cells()
+        dt = exp.time - self.t0
+        if self.n0 == 0 or dt == 0 or n1 == 0:
+            self.n0 = n1
+            self.t0 = exp.time
+            return float("nan")
+
+        value = math.log(n1 / self.n0) / dt
+        self.n0 = n1
         self.t0 = exp.time
         return value
 
@@ -249,7 +254,7 @@ class Experiment(StateMixin):
         self.mutator = mutator or Mutator(**(mutator_kwargs or {}))
         self.passager = passager or Passager(**(passager_kwargs or {}))
         self.mediawell = mediawell or MediaWell(chem=world.chemistry, **(mediawell_kwargs or {}))
-        self.progressor = progressor or PassageProgressor(**(progressor_kwargs or {}))
+        self.progressor = progressor or GenerationProgressor(**(progressor_kwargs or {}))
         self.genomeeditor = genomeeditor or GenomeEditor(world=world, **(genomeeditor_kwargs or {}))
         self.grupdater = GrowthRateUpdater(world=world, t0=self.time)
 

@@ -1,3 +1,5 @@
+import math
+
 import magicsoup as ms
 import pytest
 import torch
@@ -7,10 +9,11 @@ from src.experiment import (
     EnergyKiller,
     EnergyTaxer,
     Experiment,
+    GenerationProgressor,
     GenomeEditor,
+    GrowthRateUpdater,
     MediaWell,
     Mutator,
-    PassageProgressor,
     Passager,
     XReplicator,
 )
@@ -172,30 +175,54 @@ def test_genome_editor(exp: Experiment, monkeypatch: pytest.MonkeyPatch) -> None
     assert update_calls == 1
 
 
-def test_passage_progressor_uses_average_generations_of_living_cells(exp: Experiment) -> None:
+def test_generation_progressor(exp: Experiment) -> None:
     world = exp.world
-    alive_idxs = world.cells.alive.nonzero(as_tuple=True)[0]
-    kill_mask = torch.zeros_like(world.cells.alive)
-    kill_mask[alive_idxs[-1]] = True
-    world.kill_cells(mask=kill_mask)
+    progressor = GenerationProgressor(target_gen=100)
 
-    alive = world.cells.alive
-    n_alive = int(alive.sum())
-    target_gen = float(2 * (n_alive + 1))
-    world.cells.generations[~alive] = 1000
-    world.cells.generations[alive] = torch.arange(
-        2,
-        2 * (n_alive + 1),
-        2,
-        dtype=world.cells.generations.dtype,
-        device=world.cells.generations.device,
-    )
-    progressor = PassageProgressor(target_gen=target_gen)
+    world.cells.generations[world.cells.alive] = 1
+    assert progressor(exp) == pytest.approx(0.01)
 
+    world.cells.generations[world.cells.alive] = 50
     assert progressor(exp) == pytest.approx(0.5)
 
-    world.cells.generations[alive] = target_gen * 2
-    assert progressor(exp) == 1.0
+    world.cells.generations[world.cells.alive] = 100
+    assert progressor(exp) == pytest.approx(1.0)
 
-    world.cells.generations[alive] = 0
-    assert progressor(exp) == 0.0
+    world.cells.generations[world.cells.alive] = 1000
+    assert progressor(exp) == pytest.approx(1.0)
+
+    world.kill_cells()
+    assert progressor(exp) == pytest.approx(0.0)
+
+
+def test_growth_rate_updater(exp: Experiment) -> None:
+    world = exp.world
+    n0 = world.cells.get_n_cells()
+    gru = GrowthRateUpdater(world=world, t0=0)
+
+    # no cell growth after 10s
+    exp.time = 10
+    assert gru(exp) == pytest.approx(0.0)
+
+    # doubled after 10s
+    exp.time = 20
+    world.spawn_cells(genomes=[ms.random_genome(100) for _ in range(n0)])
+    assert gru(exp) == pytest.approx(math.log(2) / 10)
+
+    # no time passed
+    assert math.isnan(gru(exp))
+
+    # 100% died after 10s
+    exp.time = 30
+    world.kill_cells()
+    assert math.isnan(gru(exp))
+
+    # undefined if n0=0
+    exp.time = 40
+    world.spawn_cells(genomes=[ms.random_genome(100) for _ in range(n0)])
+    assert math.isnan(gru(exp))
+
+    # doubled agein after 1s
+    exp.time = 41
+    world.spawn_cells(genomes=[ms.random_genome(100) for _ in range(n0)])
+    assert gru(exp) == pytest.approx(math.log(2))
