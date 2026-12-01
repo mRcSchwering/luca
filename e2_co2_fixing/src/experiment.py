@@ -282,3 +282,4 @@ class Experiment(StateMixin):
 
             self.growth_rate = self.grupdater(self)
             self.progress = self.progressor(self)
+            self.last_check_time = self.time

@@ -226,3 +226,70 @@ def test_growth_rate_updater(exp: Experiment) -> None:
     exp.time = 41
     world.spawn_cells(genomes=[ms.random_genome(100) for _ in range(n0)])
     assert gru(exp) == pytest.approx(math.log(2))
+
+
+def test_experiment_checks_periodically(exp: Experiment, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[str] = []
+    divided = torch.zeros(exp.world.cells.c, dtype=torch.bool)
+    passager_results = iter((True, False))
+
+    def record(name: str, result: object = None):
+        def callback(*args, **kwargs):
+            calls.append(name)
+            return result
+
+        return callback
+
+    monkeypatch.setattr(exp.world, "advance_time", record("advance"))
+    exp.time_step = 5
+    exp.check_interval = 10
+    exp.taxers = [record("taxer")]
+    exp.killers = [record("killer")]
+    exp.replicators = [record("replicator", divided)]
+    exp.mutator = record("mutator")
+    exp.passager = lambda _: (calls.append("passager") or next(passager_results))
+    exp.world.compact = record("compact")
+    exp.mediawell = record("mediawell")
+    exp.genomeeditor = record("genomeeditor")
+    exp.grupdater = record("growth_rate_updater", 0.1)
+    exp.progressor = record("progressor", 0.5)
+
+    for _ in range(4):
+        exp.advance_time()
+
+    assert calls == [
+        "advance",  # Advance to time 5; no check yet.
+        "taxer",  # Apply energy costs.
+        "killer",  # Remove cells below the energy threshold.
+        "replicator",  # Divide eligible cells.
+        "mutator",  # Mutate newly divided cells.
+        "advance",  # Advance to time 10; check interval reached.
+        "taxer",  # Apply energy costs.
+        "killer",  # Remove cells below the energy threshold.
+        "replicator",  # Divide eligible cells.
+        "mutator",  # Mutate newly divided cells.
+        "passager",  # Check whether passage is needed.
+        "compact",  # Compact after a passage.
+        "mediawell",  # Replenish medium after a passage.
+        "genomeeditor",  # Edit genomes after a passage.
+        "growth_rate_updater",  # Update growth rate at the check.
+        "progressor",  # Update progress at the check.
+        "advance",  # Advance to time 15; no check yet.
+        "taxer",  # Apply energy costs.
+        "killer",  # Remove cells below the energy threshold.
+        "replicator",  # Divide eligible cells.
+        "mutator",  # Mutate newly divided cells.
+        "advance",  # Advance to time 20; next check interval reached.
+        "taxer",  # Apply energy costs.
+        "killer",  # Remove cells below the energy threshold.
+        "replicator",  # Divide eligible cells.
+        "mutator",  # Mutate newly divided cells.
+        "passager",  # Check whether passage is needed.
+        "growth_rate_updater",  # Update growth rate at the check.
+        "progressor",  # Update progress at the check.
+    ]
+    assert exp.time == 20
+    assert exp.last_check_time == 20
+    assert exp.passage == 1
+    assert exp.growth_rate == 0.1
+    assert exp.progress == 0.5
