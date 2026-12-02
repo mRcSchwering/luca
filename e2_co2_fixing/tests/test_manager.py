@@ -186,7 +186,7 @@ def test_manager_run_completes(tmp_path: Path) -> None:
     assert mngr.step == 6
     assert _read_steps(tmp_path, "Other/Progress") == ([0, 14, 28, 42], [0, 14, 28, 42])
     assert (
-        f"{chemistry.molecules[0].name}[ext]"
+        f"MoleculesExt/{chemistry.molecules[0].name}[mM]"
         in EventAccumulator(str(tmp_path)).Reload().Tags()["scalars"]
     )
 

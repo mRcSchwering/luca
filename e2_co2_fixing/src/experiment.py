@@ -1,5 +1,6 @@
 import math
 from collections.abc import Callable
+from pathlib import Path
 from typing import TypedDict
 
 import magicsoup as ms
@@ -21,6 +22,7 @@ class EnergyKiller(StateMixin):
     def __call__(self, exp: "Experiment") -> None:
         masks = [exp.world.cells.molecules[:, i] < v for i, v in self.i2v.items()]
         mask = torch.stack(masks).any(dim=0)
+        # BUG: magicsoup can't handle empty masks (c=0)
         exp.world.kill_cells(mask=mask)
 
 
@@ -283,3 +285,17 @@ class Experiment(StateMixin):
             self.growth_rate = self.grupdater(self)
             self.progress = self.progressor(self)
             self.last_check_time = self.time
+
+    def save_state(self, statedir: Path, only_world: bool = False) -> None:
+        self.world.save_state(statedir=statedir / "world")
+        if only_world:
+            return
+
+        super().save_state(statedir=statedir)
+
+    def load_state(self, statedir: Path, only_world: bool = False) -> None:
+        self.world.load_state(statedir=statedir / "world")
+        if only_world:
+            return
+
+        super().load_state(statedir=statedir)

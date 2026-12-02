@@ -1,3 +1,43 @@
+import datetime as dt
+import json
+from pathlib import Path
+
+from src.config import RUNSDIR
+
+
+def get_rundir(name: str) -> Path:
+    ts = dt.datetime.now(dt.UTC)
+    name = f"{name}-{ts.strftime('%Y-%m-%dT%H:%M')}"
+    return RUNSDIR / name
+
+
+def get_statedir(label: str) -> Path:
+    parts = label.split("/", maxsplit=1)
+    rundir = RUNSDIR / Path(parts[0])
+    tag = parts[1] if len(parts) > 1 else ""
+    if not rundir.is_dir():
+        raise ValueError(f"Directory {rundir} not found")
+
+    statedirs = [d for d in rundir.glob("t=*") if d.is_dir()]
+    state_times = [(d.name, int(d.name.removeprefix("t="))) for d in statedirs]
+    state_times.sort(key=lambda d: d[1])
+    states = [d[0] for d in state_times]
+    if len(states) == 0:
+        raise ValueError(f"No state found in {rundir}")
+
+    if not tag:
+        return rundir / states[-1]
+
+    if tag not in states:
+        raise ValueError(f"Tag {tag} not found: {states}")
+
+    return rundir / tag
+
+
+def write_hparams(rundir: Path, data: dict) -> None:
+    (rundir / "hparams.json").write_text(json.dumps(data, indent=2))
+
+
 def print_markdown_table(
     records: list[dict],
     headers: list[str] | None = None,

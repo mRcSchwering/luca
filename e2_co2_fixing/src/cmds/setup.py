@@ -1,12 +1,15 @@
 from argparse import ArgumentParser
 
+import magicsoup as ms
+
 from src import chemistry
+from src.config import DEVICE, RUNSDIR
 from src.util.chemistry_solver import ChemistrySolver
 from src.util.misc import print_markdown_table
 
 
-def _solve_chemistry() -> None:
-    lines = [d for d in chemistry.__doc__.split("\n") if " -> " in d]
+def _solve_chemistry(**_) -> None:
+    lines = [d for d in (chemistry.__doc__ or "").split("\n") if " -> " in d]
     solver = ChemistrySolver.from_text(lines=lines, abserr=15)
     solver.add_other_conditions(
         [
@@ -35,7 +38,7 @@ def _solve_chemistry() -> None:
         print(f'{solver.n2v[m]} = Molecule("{m}", {e})')
 
 
-def _show_molecules() -> None:
+def _show_molecules(**_) -> None:
     records = []
     for mol in sorted(chemistry.molecules):
         records.append(
@@ -50,7 +53,7 @@ def _show_molecules() -> None:
     print_markdown_table(records=records, bold_first_col=True)
 
 
-def _show_reactions() -> None:
+def _show_reactions(**_) -> None:
     records = []
     for react in sorted(chemistry.reactions):
         energy = sum(d.energy for d in react.products) - sum(d.energy for d in react.substrates)
@@ -63,10 +66,18 @@ def _show_reactions() -> None:
     print_markdown_table(records=records)
 
 
+def _gen_world(map_size: int) -> None:
+    world = ms.World(
+        chemistry=chemistry.chemistry, culture_kwargs={"map_size": map_size}, device=DEVICE
+    )
+    world.save(rundir=RUNSDIR)
+
+
 _subcmds = {
     "solve-chemistry": _solve_chemistry,
     "show-molecules": _show_molecules,
     "show-reactions": _show_reactions,
+    "generate-world": _gen_world,
 }
 
 
@@ -78,3 +89,4 @@ def run(**kwargs) -> None:
 def register(parser: ArgumentParser) -> None:
     parser.add_argument("subcmd", choices=list(_subcmds))
     parser.set_defaults(func=run)
+    parser.add_argument("--map-size", type=int, default=128)

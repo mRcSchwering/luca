@@ -1,0 +1,97 @@
+from argparse import ArgumentParser
+
+import magicsoup as ms
+
+from src.chemistry import chemistry, cofactors, substrates
+from src.config import DEVICE, RUNSDIR
+from src.experiment import Experiment
+from src.manager import Manager
+from src.util.misc import get_rundir, get_statedir, write_hparams
+
+
+def _random_init(genome_size: int, **_) -> None:
+    hparams = {"genome_size": genome_size}
+
+    world = ms.World.from_file(rundir=RUNSDIR, device=DEVICE)
+    exp = Experiment(
+        world=world,
+        mediawell_kwargs={
+            "subs": [d.name for d in substrates],
+            "cofs": [d.name for d in cofactors],
+        },
+    )
+
+    rundir = get_rundir("0-randinit")
+    rundir.mkdir(parents=True, exist_ok=True)
+    write_hparams(rundir=rundir, data=hparams)
+
+    exp.mediawell(exp)
+    n_cells = int(0.5 * world.culture.map_size**2)
+    exp.world.spawn_cells(genomes=[ms.random_genome(genome_size) for _ in range(n_cells)])
+    exp.mediawell(exp)
+    exp.save_state(statedir=rundir / "t=0", only_world=True)
+
+    print(f"\nInitialized world in {rundir}")
+
+
+def _plain_training(
+    initstate: str,
+    max_age: float,
+    max_passages: int,
+    max_time: int,
+    min_confl: float,
+    max_trials: int,
+    **_,
+) -> None:
+    statedir = get_statedir(initstate)
+    hparams = {"initstate": initstate}
+
+    world = ms.World.from_file(rundir=RUNSDIR, device=DEVICE)
+    exp = Experiment(
+        world=world,
+        mutator_kwargs={"factor": 10, "progress_range": (0.3, 0.7)},
+        mediawell_kwargs={
+            "subs": [d.name for d in substrates],
+            "cofs": [d.name for d in cofactors],
+        },
+    )
+    exp.load_state(statedir=statedir, only_world=True)
+
+    rundir = get_rundir("1-plaintrain")
+    print(f"\nStarting {rundir}\n")
+
+    with Manager(
+        rundir=rundir,
+        hparams=hparams,
+        chem=chemistry,
+        max_trials=max_trials,
+        monitor_kwargs={"mols": substrates + cofactors},
+        stopper_kwargs={
+            "max_age": max_age,
+            "max_passages": max_passages,
+            "max_time": max_time,
+            "min_confl": min_confl,
+        },
+    ) as mngr:
+        success, msg = mngr.run(exp)
+
+    print(f"\nFinished run {rundir}")
+    print(f"success: {success}")
+    print(msg)
+
+
+def register(parser: ArgumentParser) -> None:
+    subparsers = parser.add_subparsers(required=True)
+
+    init_parser = subparsers.add_parser("init")
+    init_parser.add_argument("--genome-size", type=int, default=500)
+    init_parser.set_defaults(func=_random_init)
+
+    plain_parser = subparsers.add_parser("plain")
+    plain_parser.add_argument("initstate", type=str)
+    plain_parser.add_argument("--max-age", type=float, default=1000.0)
+    plain_parser.add_argument("--max-passages", type=int, default=1_000)
+    plain_parser.add_argument("--max-time", type=int, default=100_000)
+    plain_parser.add_argument("--min-confl", type=float, default=0.05)
+    plain_parser.add_argument("--max-trials", type=int, default=5)
+    plain_parser.set_defaults(func=_plain_training)

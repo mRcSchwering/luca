@@ -247,7 +247,7 @@ def test_experiment_checks_periodically(exp: Experiment, monkeypatch: pytest.Mon
     exp.killers = [record("killer")]
     exp.replicators = [record("replicator", divided)]
     exp.mutator = record("mutator")
-    exp.passager = lambda _: (calls.append("passager") or next(passager_results))
+    exp.passager = lambda _: calls.append("passager") or next(passager_results)
     exp.world.compact = record("compact")
     exp.mediawell = record("mediawell")
     exp.genomeeditor = record("genomeeditor")
