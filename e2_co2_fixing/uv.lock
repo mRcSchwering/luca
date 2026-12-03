@@ -508,7 +508,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "magicsoup", specifier = ">=2.0.1,<3" },
+    { name = "magicsoup", specifier = ">=2.0.2,<3" },
     { name = "tensorboard", specifier = ">=2,<3" },
     { name = "z3-solver", specifier = ">=5,<6" },
 ]
@@ -518,21 +518,21 @@ dev = [
     { name = "plotnine", specifier = ">=0,<1" },
     { name = "pytest", specifier = ">=9,<10" },
     { name = "ruff", specifier = ">=0,<1" },
-    { name = "ty", specifier = ">=1.0.0" },
+    { name = "ty", specifier = ">=1,<2" },
 ]
 
 [[package]]
 name = "magicsoup"
-version = "2.0.1"
+version = "2.0.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy" },
     { name = "torch" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/8e/79/b7fbf0a9d4aca6ec3c3743f1457ba6aad0124080bccbfde7f7a187fc2ca2/magicsoup-2.0.1-cp39-abi3-macosx_11_0_arm64.whl", hash = "sha256:93bd1c469d43a279e8e8cc883a0f35414f87418f6ba99f35f475b5e618d74221", size = 466633, upload-time = "2026-11-25T13:33:08.482Z" },
-    { url = "https://files.pythonhosted.org/packages/2b/d0/eee13bdf0bb69600053bbb2e281cd6c79d9357af1755da9f26e85b4af477/magicsoup-2.0.1-cp39-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:20d53046962560e07e2819352a85fd772288617743cbe3f817f344b202b8637f", size = 528424, upload-time = "2026-11-25T13:33:10.277Z" },
-    { url = "https://files.pythonhosted.org/packages/0d/71/6e5ffeaadd5eb113a138f8570a62b4cb9ecafe60133ef36eb9965445c11d/magicsoup-2.0.1-cp39-abi3-win_amd64.whl", hash = "sha256:7afc986c3597e786e9556e52db9e0f8cbf3d46845db2af3229084abdca5d0d7d", size = 349250, upload-time = "2026-11-25T13:33:11.176Z" },
+    { url = "https://files.pythonhosted.org/packages/6f/83/c5bdccd3960e90ca6212dbda104c1438c235f2f4ac433b16a0dfe517ab1a/magicsoup-2.0.2-cp39-abi3-macosx_11_0_arm64.whl", hash = "sha256:25ddb95cef830a225a3076acea256364dcacc329bf1ecac27a4e1b432166ccc9", size = 466780, upload-time = "2026-12-03T21:29:48.344Z" },
+    { url = "https://files.pythonhosted.org/packages/d8/58/c6db1a610d4687e00ec710259700d5b467aeb6f7fd4f8800bb46bdb318d1/magicsoup-2.0.2-cp39-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:2a77ab1547df8e2b13ff71cc6f1bd6d9796f0d02dabcab089cd4c282308023b6", size = 527658, upload-time = "2026-12-03T21:29:49.745Z" },
+    { url = "https://files.pythonhosted.org/packages/7d/dd/9cbe98d8a4ebb209f9053244e7e7e3b4b3e84cf6dda3f77710433ee16a9f/magicsoup-2.0.2-cp39-abi3-win_amd64.whl", hash = "sha256:d8d26c4890c53a2fda01bb07551d5466fe1ab8a3218e4352467141014a900ed2", size = 349362, upload-time = "2026-12-03T21:29:50.824Z" },
 ]
 
 [[package]]

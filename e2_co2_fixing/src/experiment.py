@@ -22,7 +22,6 @@ class EnergyKiller:
     def __call__(self, exp: "Experiment") -> None:
         masks = [exp.world.cells.molecules[:, i] < v for i, v in self.i2v.items()]
         mask = torch.stack(masks).any(dim=0)
-        # BUG: magicsoup can't handle empty masks (c=0)
         exp.world.kill_cells(mask=mask)
 
 

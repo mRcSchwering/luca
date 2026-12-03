@@ -25,9 +25,6 @@ def _random_init(genome_size: int, **_) -> None:
     rundir.mkdir(parents=True, exist_ok=True)
     write_hparams(rundir=rundir, data=hparams)
 
-    # BUG: magicsoup's molecules should not use hash but a cryptographic digest
-    #      hash() is randomized between python interpreter runs
-    #      e.g.: hashlib.sha256(text.encode("utf-8")).hexdigest()
     trnsp = ms.ProteinSynthesizer(transported_molecules=[world.chemistry.molname_2_mol["ATP"]])
     synth = ms.GenomeSynthesizer(world=world, proteins=[trnsp], target_size=genome_size)
 
