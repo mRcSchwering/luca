@@ -12,7 +12,7 @@ from src.util.mixins import StateMixin
 _energy_mins = {d: 0.1 for d in ("ATP", "NADPH", "QH2", "Fe-red", "FADH2", "Fd-red")}
 
 
-class EnergyKiller(StateMixin):
+class EnergyKiller:
     """Kill cells if energy sources fall below minimum"""
 
     def __init__(self, chem: ms.Chemistry):
@@ -26,7 +26,7 @@ class EnergyKiller(StateMixin):
         exp.world.kill_cells(mask=mask)
 
 
-class EnergyTaxer(StateMixin):
+class EnergyTaxer:
     """Tax cells ATP per protein"""
 
     def __init__(self, chem: ms.Chemistry) -> None:
@@ -40,7 +40,7 @@ class EnergyTaxer(StateMixin):
         exp.world.cells.molecules[:, self.i_atp].clamp_(0)
 
 
-class XReplicator(StateMixin):
+class XReplicator:
     """Replicate cells based on X"""
 
     def __init__(self, chem: ms.Chemistry) -> None:

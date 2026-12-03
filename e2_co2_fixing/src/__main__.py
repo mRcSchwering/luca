@@ -6,7 +6,10 @@ import pkgutil
 from src import cmds
 from src.config import DEBUG
 
-logging.basicConfig(level=logging.DEBUG if DEBUG else logging.INFO)
+logging.basicConfig(
+    format="%(asctime)s %(levelname)s %(message)s",
+    level=logging.DEBUG if DEBUG else logging.INFO,
+)
 
 
 def main():

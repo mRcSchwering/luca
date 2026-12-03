@@ -88,7 +88,7 @@ def test_early_stopping(
 
 def test_checkpointer_saves_sorts_loads_removes(tmp_path: Path, exp: Experiment) -> None:
     ckpt = Checkpointer(rundir=tmp_path)
-    assert ckpt.get_last_state() is None
+    assert len(ckpt.get_sorted_states()) == 0
 
     # setup some states (unordered)
     for t in [0, 50, 1000, 100]:
@@ -96,18 +96,18 @@ def test_checkpointer_saves_sorts_loads_removes(tmp_path: Path, exp: Experiment)
         ckpt.save_state(exp=exp)
 
     # advance time, load last state
-    exp.time = 9999
-    last_state = ckpt.get_last_state()
-    assert last_state is not None
-    ckpt.load_state(exp=exp, state=last_state)
+    exp.time = cast(int, 9999)
+    states = ckpt.get_sorted_states()
+    assert len(states) == 4
+    ckpt.load_state(exp=exp, state=states[-1])
     assert exp.time == 1000
 
     # rm a state, then load last state
     ckpt.rm_last_state()
     assert not (tmp_path / "t=1000").exists()
-    last_state = ckpt.get_last_state()
-    assert last_state is not None
-    ckpt.load_state(exp=exp, state=last_state)
+    states = ckpt.get_sorted_states()
+    assert len(states) == 3
+    ckpt.load_state(exp=exp, state=states[-1])
     assert exp.time == 100
 
 
@@ -237,5 +237,5 @@ def test_manager_run_fails(tmp_path: Path) -> None:
 
     assert ok is False
     assert err == "No states left to load"
-    assert not (tmp_path / "t=0").exists()
+    assert (tmp_path / "t=0").exists()
     assert stub.advance_calls == 2

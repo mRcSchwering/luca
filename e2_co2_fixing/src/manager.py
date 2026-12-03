@@ -30,21 +30,13 @@ class Checkpointer:
         exp.load_state(statedir=statedir)
         log.info("Load last state %s", statedir)
 
-    def get_last_state(self) -> str | None:
-        states = self._get_sorted_states()
-        if len(states) == 0:
-            log.warning("No states left to load")
-            return None
-
-        return states[-1]
-
     def rm_last_state(self) -> None:
-        states = self._get_sorted_states()
+        states = self.get_sorted_states()
         if len(states) > 0:
             log.debug("Remove state %s", states[-1])
             shutil.rmtree(self.rundir / states[-1])
 
-    def _get_sorted_states(self) -> list[str]:
+    def get_sorted_states(self) -> list[str]:
         statedirs = [d for d in self.rundir.glob("t=*") if d.is_dir()]
         state_times = [(d.name, int(d.name.removeprefix("t="))) for d in statedirs]
         state_times.sort(key=lambda d: d[1])
@@ -186,6 +178,7 @@ class Manager:
         max_trials: int = 5,
         check_interval: int = 10,
         checkpoint_interval: int = 1000,
+        max_steps: int = 100_000,
         monitor_kwargs: MonitorKwargs | None = None,
         stopper_kwargs: EarlyStopperKwargs | None = None,
         checkpointer: Checkpointer | None = None,
@@ -200,6 +193,7 @@ class Manager:
         self.max_trials = max_trials
         self.check_interval = check_interval
         self.checkpoint_interval = checkpoint_interval
+        self.max_steps = max_steps
         self.stopper = stopper or EarlyStopper(**(stopper_kwargs or {}))
         self.checkpointer = checkpointer or Checkpointer(rundir=self.rundir)
         self.monitor = monitor or Monitor(chem=chem, rundir=self.rundir, **(monitor_kwargs or {}))
@@ -234,6 +228,9 @@ class Manager:
             if self.step % self.checkpoint_interval == 0:
                 self._checkpoint(exp=exp)
 
+            if self.step >= self.max_steps:
+                return False, "Reach maximum number of steps"
+
         self._checkpoint(exp=exp)
         log.info("Run complete")
         return True, None
@@ -244,16 +241,18 @@ class Manager:
 
     def _rollback(self, exp: Experiment) -> bool:
         log.info("Rolling back trial")
+
         self.trial += 1
         if self.trial >= self.max_trials:
-            log.info("Reached %s trials. Deleting previous checkpoint", self.trial)
-            self.checkpointer.rm_last_state()
-            self.trial = 0
+            states = self.checkpointer.get_sorted_states()
+            if len(states) > 1:
+                log.info("Reached %s trials. Deleting previous checkpoint", self.trial)
+                self.checkpointer.rm_last_state()
+                self.trial = 0
+                states.pop()
+            else:
+                return False
 
-        last_state = self.checkpointer.get_last_state()
-        if last_state is None:
-            return False
-
-        self.checkpointer.load_state(exp=exp, state=last_state)
+        self.checkpointer.load_state(exp=exp, state=states[-1])
         self.monitor.revert_logs(exp=exp)
         return True
