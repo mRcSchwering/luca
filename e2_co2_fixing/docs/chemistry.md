@@ -161,3 +161,7 @@ X should be impermeable to prevent cells from loosing it.
 | CO2 + RuBP $\rightleftharpoons$ 2 3PGA | -40 |
 | ATP + Pi + pyruvate $\rightleftharpoons$ AMP + PEP + PPi | -23 |
 | G3P $\rightleftharpoons$ 3 X | -51 |
+
+
+
+

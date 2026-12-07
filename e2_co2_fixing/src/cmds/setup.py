@@ -1,9 +1,13 @@
 from argparse import ArgumentParser
+from collections.abc import Callable
+from pathlib import Path
 
 import magicsoup as ms
+from plotnine import ggplot
 
 from src import chemistry
-from src.config import DEVICE, RUNSDIR
+from src.config import DEVICE, IMGSDIR, RUNSDIR
+from src.util import plotting
 from src.util.chemistry_solver import ChemistrySolver
 from src.util.misc import print_markdown_table
 
@@ -73,11 +77,26 @@ def _gen_world(map_size: int) -> None:
     world.save(rundir=RUNSDIR)
 
 
+_PLOTS: dict[str, Callable[[Path], tuple[ggplot, str]]] = {
+    "genomes": plotting.plot_genome_sizes,
+    "mutations": plotting.plot_mutations,
+    "thermodynamics": plotting.plot_thermodynamics,
+    "stoichiometry": plotting.plot_stoichiometry,
+}
+
+
+def _gen_plots(plots: list[str] | None, **_) -> None:
+    for plotname in plots or ():
+        gg, name = _PLOTS[plotname](RUNSDIR)
+        gg.save(IMGSDIR / name, dpi=200)
+
+
 _subcmds = {
     "solve-chemistry": _solve_chemistry,
     "show-molecules": _show_molecules,
     "show-reactions": _show_reactions,
     "generate-world": _gen_world,
+    "generate-plots": _gen_plots,
 }
 
 
@@ -90,3 +109,4 @@ def register(parser: ArgumentParser) -> None:
     parser.add_argument("subcmd", choices=list(_subcmds))
     parser.set_defaults(func=run)
     parser.add_argument("--map-size", type=int, default=128)
+    parser.add_argument("--plots", nargs="*", action="store")
