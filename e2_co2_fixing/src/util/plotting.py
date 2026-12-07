@@ -7,6 +7,7 @@ import pandas as pd
 from mizani.formatters import percent_format
 from plotnine import *  # pylint: disable=W0614,W0401
 
+from src.experiment import CReplicator, EnergyKiller, EnergyTaxer, XReplicator
 from src.util.misc import ani_from_jaccard, jaccard
 
 _PE_WHITE_OUTLINE = [
@@ -174,20 +175,20 @@ def plot_stoichiometry(runsdir: Path) -> tuple[ggplot, str]:
     ), "0-stoichiometry.png"
 
 
-def _ekill(x: float, c=0.1) -> float:
-    return float(x <= c)
+def _ekill(x: float) -> float:
+    return float(x <= EnergyKiller.e_min)
 
 
-def _xrep(x: float, c=5) -> float:
-    return float(x >= c)
+def _xrep(x: float) -> float:
+    return float(x >= XReplicator.x_cost)
 
 
-def _ptax(x: float, a=0.01) -> float:
-    return x * a
+def _ptax(x: float) -> float:
+    return x * EnergyTaxer.per_prot_cost
 
 
-def _crep(x: float, l=0.1, k=10) -> float:
-    return l * x / (x + k)
+def _crep(x: float) -> float:
+    return CReplicator.p_max * x / (x + CReplicator.k_m)
 
 
 def plot_selection(runsdir: Path) -> tuple[ggplot, str]:

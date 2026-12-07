@@ -22,7 +22,7 @@ from src.experiment import (
 @pytest.fixture
 def world() -> ms.World:
     world = ms.World(chemistry=chemistry, culture_kwargs={"map_size": 5})
-    n_cells = len(EnergyKiller(chem=chemistry).i2v) + 1
+    n_cells = len(EnergyKiller(chem=chemistry).eis) + 1
     world.spawn_cells(genomes=[ms.random_genome(100) for _ in range(n_cells)])
     return world
 
@@ -34,13 +34,13 @@ def exp(world: ms.World) -> Experiment:
 
 def test_energy_killer(exp: Experiment) -> None:
     killer = EnergyKiller(chem=chemistry)
-    n_cells = len(killer.i2v) + 1
+    n_cells = len(killer.eis) + 1
     world = exp.world
 
-    for i in killer.i2v:
+    for i in killer.eis:
         world.cells.molecules[:n_cells, i] = 1.0
-    for cell_idx, (i, minimum) in enumerate(killer.i2v.items(), start=1):
-        world.cells.molecules[cell_idx, i] = minimum / 2
+    for cell_idx, i in enumerate(killer.eis, start=1):
+        world.cells.molecules[cell_idx, i] = killer.e_min / 2
 
     killer(exp)
 
@@ -62,28 +62,28 @@ def test_energy_taxer(exp: Experiment) -> None:
 def test_x_replicator(exp: Experiment) -> None:
     world = exp.world
     replicator = XReplicator(chem=chemistry)
-    n_cells = len(replicator.i2v) + 2
+    n_cells = len(replicator.eis) + 2
     n_missing = n_cells - int(world.cells.alive.sum())
     world.spawn_cells(genomes=[ms.random_genome(100) for _ in range(n_missing)])
     i_x = chemistry.molname_2_idx["X"]
     cellmols = world.cells.molecules
 
-    for i in replicator.i2v:
+    for i in replicator.eis:
         cellmols[:n_cells, i] = 1.0
-    cellmols[:n_cells, i_x] = torch.tensor([6.0, 5.0] + [6.0] * len(replicator.i2v))
-    for cell_idx, (i, minimum) in enumerate(replicator.i2v.items(), start=2):
-        cellmols[cell_idx, i] = minimum / 2
+    cellmols[:n_cells, i_x] = torch.tensor([6.0, 5.0] + [6.0] * len(replicator.eis))
+    for cell_idx, i in enumerate(replicator.eis, start=2):
+        cellmols[cell_idx, i] = EnergyKiller.e_min / 2
 
     divided = replicator(exp)
     cellmols = world.cells.molecules
 
-    expected_parents = torch.tensor([True, False] + [False] * len(replicator.i2v))
+    expected_parents = torch.tensor([True, False] + [False] * len(replicator.eis))
     assert torch.equal(divided[:n_cells], expected_parents)
     assert int(divided.sum()) == 2
     assert int(world.cells.alive.sum()) == n_cells + 1
     assert torch.allclose(cellmols[divided, i_x], torch.tensor([0.5, 0.5]))
     assert cellmols[1, i_x] == 5.0
-    assert torch.equal(cellmols[2:n_cells, i_x], torch.full((len(replicator.i2v),), 6.0))
+    assert torch.equal(cellmols[2:n_cells, i_x], torch.full((len(replicator.eis),), 6.0))
 
 
 def test_mutator(exp: Experiment, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -27,16 +27,19 @@ Cells die if the intracellular concentration of one of the chemical energy carri
 Energy carriers are ATP, NADPH, QH2, Fe-red, FADH2, Fd-red.
 Cells replicate if at least 5&nbsp;mM X is accumulated and energy carriers are abundant enough for the cell to not die after replication.
 The replication costs 5&nbsp;mM X and the descendant cells share all molecules (thus concentrations half).
-Additionally, cells have a chance of replicating based on fixed carbon molecule concentrations.
-The probability of replicating is $p = 0.1 c / (c + 10)$ where $c$ is the sum of all fixed carbon molecule concentrations.
-Fixed carbon molecules are all molcules which are not substrates, co-factors, or products.
-This mode of replication does not consume any molecules.
 These events can happen every 10&nbsp;s.
 Finally, each protein is taxed with 0.01&nbsp;mM ATP per 10&nbsp;s.
 
 ![selection](./imgs/0-selection.png)
 
-_**Selection functions** Functions that govern selection are per-protein ATP taxation (left), energy-dependent cell death (middle), and X-dependent or carbon-dependent cell replication (right). These events trigger every 10&nbsp;s_
+_**Selection functions** Functions that govern selection are per-protein ATP taxation (left), energy-dependent cell death (middle), and X-dependent or carbon-dependent cell replication (right). These events are evaluated every 10&nbsp;s_
+
+Additionally, there is another mode of replication.
+Cells older than 100&nbsp;s have a chance to replicate based on fixed carbon molecule concentrations.
+The probability of replicating is $p = 0.1 c / (c + 10)$ where $c$ is the sum of all fixed carbon molecule concentrations.
+Fixed carbon molecules are all molcules which are not substrates, co-factors, or products.
+This mode of replication does not consume any molecules.
+
 
 ## Mutations
 
@@ -49,3 +52,4 @@ The plots below show what to expect.
 ![mutations](./imgs/0-mutations.png)
 
 _**Effect of mutations** Mutations in random genomes of 500 base pairs. Shown are fraction of mutated genomes (top), Jaccard index (middle), and average nucleotide identity (bottom) accumulated over generations at different mutation rates._
+

@@ -9,19 +9,20 @@ import torch
 from src.chemistry import cofactors, molecules, products, substrates
 from src.util.mixins import StateMixin
 
-_energy_mins = {d: 0.1 for d in ("ATP", "NADPH", "QH2", "Fe-red", "FADH2", "Fd-red")}
-_carbon_mols = [d.name for d in molecules if d not in cofactors + substrates + products]
+_energy_mols = ["ATP", "NADPH", "QH2", "Fe-red", "FADH2", "Fd-red"]
 
 
 class EnergyKiller:
     """Kill cells if energy sources fall below minimum"""
 
+    e_min = 0.1
+
     def __init__(self, chem: ms.Chemistry):
         m2i = chem.molname_2_idx
-        self.i2v = {m2i[m]: v for m, v in _energy_mins.items()}
+        self.eis = [m2i[m] for m in _energy_mols]
 
     def __call__(self, exp: "Experiment") -> None:
-        masks = [exp.world.cells.molecules[:, i] < v for i, v in self.i2v.items()]
+        masks = [exp.world.cells.molecules[:, i] < self.e_min for i in self.eis]
         mask = torch.stack(masks).any(dim=0)
         exp.world.kill_cells(mask=mask)
 
@@ -29,10 +30,11 @@ class EnergyKiller:
 class EnergyTaxer:
     """Tax cells ATP per protein"""
 
+    per_prot_cost = 0.01  # mM ATP per protein per 10s (step)
+
     def __init__(self, chem: ms.Chemistry) -> None:
         m2i = chem.molname_2_idx
         self.i_atp = m2i["ATP"]
-        self.per_prot_cost = 0.01  # mM ATP per protein per 10s (step)
 
     def __call__(self, exp: "Experiment") -> None:
         prot_bill = exp.world.cells.proteins * self.per_prot_cost
@@ -43,16 +45,17 @@ class EnergyTaxer:
 class XReplicator:
     """Replicate cells based on X"""
 
+    x_cost = 5  # division X cost in mM
+
     def __init__(self, chem: ms.Chemistry) -> None:
         m2i = chem.molname_2_idx
         self.i_x = m2i["X"]
-        self.i2v = {m2i[m]: v for m, v in _energy_mins.items()}
-        self.x_cost = 5  # division X cost in mM
+        self.eis = [m2i[m] for m in _energy_mols]
 
     def __call__(self, exp: "Experiment") -> torch.Tensor:
         cell_molecules = exp.world.cells.molecules
 
-        masks = [cell_molecules[:, i] >= d for i, d in self.i2v.items()]
+        masks = [cell_molecules[:, i] >= EnergyKiller.e_min for i in self.eis]
         energy_mask = torch.stack(masks).all(dim=0)
 
         x_mask = cell_molecules[:, self.i_x] > self.x_cost
@@ -71,17 +74,22 @@ class XReplicator:
 class CReplicator:
     """Replicate cells based on fixed carbon"""
 
+    p_max = 0.1  # maximum replication likelihood
+    k_m = 10  # fixed carbon concentration at 0.5 p_max
+    min_age = 100  # minimum allowed cell age for division
+
     def __init__(self, chem: ms.Chemistry) -> None:
+        mols = [d.name for d in molecules if d not in substrates + cofactors + products]
         m2i = chem.molname_2_idx
-        self.i2v = {m2i[m]: v for m, v in _energy_mins.items()}
-        self.cis = [m2i[m] for m in _carbon_mols]
-        self.p_max = 0.1
-        self.k_m = 5
+        self.eis = [m2i[m] for m in _energy_mols]
+        self.cis = [m2i[m] for m in mols]
 
     def __call__(self, exp: "Experiment") -> torch.Tensor:
         cell_molecules = exp.world.cells.molecules
 
-        masks = [cell_molecules[:, i] >= d for i, d in self.i2v.items()]
+        age_mask = exp.world.cells.ages >= self.min_age
+
+        masks = [cell_molecules[:, i] >= EnergyKiller.e_min for i in self.eis]
         energy_mask = torch.stack(masks).all(dim=0)
 
         idxs = exp.world.idxtensor(self.cis)
@@ -89,7 +97,7 @@ class CReplicator:
         probs = self.p_max * sums / (sums + self.k_m)
         c_mask = exp.world.frand(*cell_molecules.shape) < probs
 
-        mask = energy_mask & c_mask
+        mask = age_mask & energy_mask & c_mask
         divided = exp.world.divide_cells(mask=mask)
 
         return divided
@@ -278,15 +286,15 @@ class Experiment(StateMixin):
         self.passage = 0
         self.time_step = time_step
         self.world = world
-        self.killers = [EnergyKiller(chem=world.chemistry)]
-        self.replicators = [XReplicator(chem=world.chemistry), CReplicator(chem=world.chemistry)]
-        self.taxers = [EnergyTaxer(chem=world.chemistry)]
         self.mutator = mutator or Mutator(**(mutator_kwargs or {}))
         self.passager = passager or Passager(**(passager_kwargs or {}))
         self.mediawell = mediawell or MediaWell(chem=world.chemistry, **(mediawell_kwargs or {}))
         self.progressor = progressor or GenerationProgressor(**(progressor_kwargs or {}))
         self.genomeeditor = genomeeditor or GenomeEditor(world=world, **(genomeeditor_kwargs or {}))
         self.grupdater = GrowthRateUpdater(world=world, t0=self.time)
+        self.killers = [EnergyKiller(chem=world.chemistry)]
+        self.taxers = [EnergyTaxer(chem=world.chemistry)]
+        self.replicators = [XReplicator(chem=world.chemistry), CReplicator(chem=world.chemistry)]
 
     def advance_time(self) -> None:
         self.world.advance_time(n_steps=self.time_step)
