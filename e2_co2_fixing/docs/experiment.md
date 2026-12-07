@@ -19,6 +19,25 @@ They are derived from cells with random genomes of 500 base pairs each.
 
 _**Reaction stoichiometry and Gibbs free-energy distributions** Reaction stoichiometry (left) and Gibbs-free energy (right) distributions of enzymes and transporters derived from random genomes of 500 base pairs. Numbers and bold dashed lines represent medians. Light dashed lines represent 10 and 90 percentiles._
 
+
+## Selection
+
+Selection is governed by selective cell death and replication.
+Cells die if the intracellular concentration of one of the chemical energy carriers falls below 0.1&nbsp;mM.
+Energy carriers are ATP, NADPH, QH2, Fe-red, FADH2, Fd-red.
+Cells replicate if at least 5&nbsp;mM X is accumulated and energy carriers are abundant enough for the cell to not die after replication.
+The replication costs 5&nbsp;mM X and the descendant cells share all molecules (thus concentrations half).
+Additionally, cells have a chance of replicating based on fixed carbon molecule concentrations.
+The probability of replicating is $p = 0.1 c / (c + 10)$ where $c$ is the sum of all fixed carbon molecule concentrations.
+Fixed carbon molecules are all molcules which are not substrates, co-factors, or products.
+This mode of replication does not consume any molecules.
+These events can happen every 10&nbsp;s.
+Finally, each protein is taxed with 0.01&nbsp;mM ATP per 10&nbsp;s.
+
+![selection](./imgs/0-selection.png)
+
+_**Selection functions** Functions that govern selection are per-protein ATP taxation (left), energy-dependent cell death (middle), and X-dependent or carbon-dependent cell replication (right). These events trigger every 10&nbsp;s_
+
 ## Mutations
 
 Mutations are applied to all dividing cells after division.

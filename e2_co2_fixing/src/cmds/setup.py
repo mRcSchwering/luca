@@ -82,6 +82,7 @@ _PLOTS: dict[str, Callable[[Path], tuple[ggplot, str]]] = {
     "mutations": plotting.plot_mutations,
     "thermodynamics": plotting.plot_thermodynamics,
     "stoichiometry": plotting.plot_stoichiometry,
+    "selection": plotting.plot_selection,
 }
 
 

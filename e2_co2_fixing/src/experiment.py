@@ -6,10 +6,11 @@ from typing import TypedDict
 import magicsoup as ms
 import torch
 
-from src.chemistry import cofactors, substrates
+from src.chemistry import cofactors, molecules, products, substrates
 from src.util.mixins import StateMixin
 
 _energy_mins = {d: 0.1 for d in ("ATP", "NADPH", "QH2", "Fe-red", "FADH2", "Fd-red")}
+_carbon_mols = [d.name for d in molecules if d not in cofactors + substrates + products]
 
 
 class EnergyKiller:
@@ -62,6 +63,34 @@ class XReplicator:
         cell_molecules = exp.world.cells.molecules
         cell_molecules[divided, self.i_x] -= self.x_cost / 2
         cell_molecules[divided, self.i_x].clamp_(0)
+
+        return divided
+
+
+# TODO: test
+class CReplicator:
+    """Replicate cells based on fixed carbon"""
+
+    def __init__(self, chem: ms.Chemistry) -> None:
+        m2i = chem.molname_2_idx
+        self.i2v = {m2i[m]: v for m, v in _energy_mins.items()}
+        self.cis = [m2i[m] for m in _carbon_mols]
+        self.p_max = 0.1
+        self.k_m = 5
+
+    def __call__(self, exp: "Experiment") -> torch.Tensor:
+        cell_molecules = exp.world.cells.molecules
+
+        masks = [cell_molecules[:, i] >= d for i, d in self.i2v.items()]
+        energy_mask = torch.stack(masks).all(dim=0)
+
+        idxs = exp.world.idxtensor(self.cis)
+        sums = cell_molecules[:, idxs].sum(dim=1)
+        probs = self.p_max * sums / (sums + self.k_m)
+        c_mask = exp.world.frand(*cell_molecules.shape) < probs
+
+        mask = energy_mask & c_mask
+        divided = exp.world.divide_cells(mask=mask)
 
         return divided
 
@@ -250,7 +279,7 @@ class Experiment(StateMixin):
         self.time_step = time_step
         self.world = world
         self.killers = [EnergyKiller(chem=world.chemistry)]
-        self.replicators = [XReplicator(chem=world.chemistry)]
+        self.replicators = [XReplicator(chem=world.chemistry), CReplicator(chem=world.chemistry)]
         self.taxers = [EnergyTaxer(chem=world.chemistry)]
         self.mutator = mutator or Mutator(**(mutator_kwargs or {}))
         self.passager = passager or Passager(**(passager_kwargs or {}))

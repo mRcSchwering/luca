@@ -172,3 +172,54 @@ def plot_stoichiometry(runsdir: Path) -> tuple[ggplot, str]:
         + theme(axis_title=element_blank(), legend_position="none")
         + theme(figure_size=(2, 1))
     ), "0-stoichiometry.png"
+
+
+def _ekill(x: float, c=0.1) -> float:
+    return float(x <= c)
+
+
+def _xrep(x: float, c=5) -> float:
+    return float(x >= c)
+
+
+def _ptax(x: float, a=0.01) -> float:
+    return x * a
+
+
+def _crep(x: float, l=0.1, k=10) -> float:
+    return l * x / (x + k)
+
+
+def plot_selection(runsdir: Path) -> tuple[ggplot, str]:
+    prots = [
+        {"t": "line", "p": "ATP tax [mM]", "v": "proteins", "x": x, "y": _ptax(x)}
+        for x in range(1000)
+    ]
+    kills = [
+        {"t": "step", "p": "p(death)", "v": "energy [mM]", "x": x / 100, "y": _ekill(x / 100)}
+        for x in range(100)
+    ]
+    xreps = [
+        {"t": "step", "p": "p(replication)", "v": "X [mM]", "x": x / 10, "y": _xrep(x / 10)}
+        for x in range(100)
+    ]
+    sreps = [
+        {"t": "line", "p": "p(replication)", "v": "carbon [mM]", "x": x / 10, "y": _crep(x / 10)}
+        for x in range(100)
+    ]
+
+    df = pd.DataFrame.from_records(kills + xreps + sreps + prots)
+    df["p"] = pd.Categorical(df["p"], categories=["ATP tax [mM]", "p(death)", "p(replication)"])
+    df["v"] = pd.Categorical(
+        df["v"], categories=["proteins", "energy [mM]", "X [mM]", "carbon [mM]"]
+    )
+
+    return (
+        ggplot(df, aes(x="x", y="y", color="v"))
+        + geom_line(data=df[df["t"] == "line"])
+        + geom_step(data=df[df["t"] == "step"])
+        + facet_wrap("p", scales="free", ncol=3)
+        + labs(color="dependency")
+        + theme(figure_size=(8, 2), axis_title=element_blank()),
+        "0-selection.png",
+    )
