@@ -6,6 +6,7 @@ import torch
 
 from src.chemistry import chemistry, cofactors, substrates
 from src.experiment import (
+    CReplicator,
     EnergyKiller,
     EnergyTaxer,
     Experiment,
@@ -84,6 +85,41 @@ def test_x_replicator(exp: Experiment) -> None:
     assert torch.allclose(cellmols[divided, i_x], torch.tensor([0.5, 0.5]))
     assert cellmols[1, i_x] == 5.0
     assert torch.equal(cellmols[2:n_cells, i_x], torch.full((len(replicator.eis),), 6.0))
+
+
+def test_c_replicator() -> None:
+    n_per_group = 2000  # 1 low-carbon, 1 high-carbon group
+    n_controls = 2  # to check low age or low energy
+    n_cells = 2 * n_per_group + n_controls
+    world = ms.World(chemistry=chemistry, culture_kwargs={"map_size": 100})
+    genome = ms.random_genome(100)
+    world.spawn_cells(genomes=[genome] * n_cells)
+    exp = Experiment(world=world)
+
+    replicator = CReplicator(chem=chemistry)
+    cellmols = world.cells.molecules
+    carbon_i = replicator.cis[0]
+    cellmols[:n_cells] = 0
+    world.cells.ages[:n_cells] = replicator.min_age
+    cellmols[:n_cells, replicator.eis] = 1.0
+    cellmols[:n_per_group, carbon_i] = 10.0  # low-carbon
+    cellmols[n_per_group : 2 * n_per_group + n_controls, carbon_i] = 90.0  # high-carbon
+    world.cells.ages[2 * n_per_group] = replicator.min_age - 1  # too young
+    cellmols[2 * n_per_group + 1, replicator.eis[0]] = EnergyKiller.e_min / 2  # no energy
+
+    carbon_total_before = cellmols[:, carbon_i].sum()
+
+    with torch.random.fork_rng():
+        torch.manual_seed(1234)
+        divided = replicator(exp)
+
+    low_carbon_rate = float(divided[:n_per_group].sum()) / n_per_group
+    high_carbon_rate = float(divided[n_per_group : 2 * n_per_group].sum()) / n_per_group
+    assert low_carbon_rate == pytest.approx(0.05, abs=0.015)
+    assert high_carbon_rate == pytest.approx(0.09, abs=0.015)
+    assert high_carbon_rate > low_carbon_rate
+    assert not divided[2 * n_per_group : n_cells].any()
+    assert torch.isclose(world.cells.molecules[:, carbon_i].sum(), carbon_total_before)
 
 
 def test_mutator(exp: Experiment, monkeypatch: pytest.MonkeyPatch) -> None:

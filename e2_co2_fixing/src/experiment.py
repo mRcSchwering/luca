@@ -70,7 +70,6 @@ class XReplicator:
         return divided
 
 
-# TODO: test
 class CReplicator:
     """Replicate cells based on fixed carbon"""
 
@@ -95,7 +94,7 @@ class CReplicator:
         idxs = exp.world.idxtensor(self.cis)
         sums = cell_molecules[:, idxs].sum(dim=1)
         probs = self.p_max * sums / (sums + self.k_m)
-        c_mask = exp.world.frand(*cell_molecules.shape) < probs
+        c_mask = exp.world.frand(exp.world.cells.c) < probs
 
         mask = age_mask & energy_mask & c_mask
         divided = exp.world.divide_cells(mask=mask)
