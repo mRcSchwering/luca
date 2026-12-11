@@ -75,7 +75,7 @@ def plot_mutations(
 ) -> tuple[ggplot, str]:
     world = ms.World.from_file(rundir=runsdir, device=DEVICE)
     n = min(world.culture.N2, 1000)
-    n_gens = 500
+    n_gens = 100
     nth = n_gens // 100
     mutation_factors = [1, 10, 100]
 
