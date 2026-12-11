@@ -46,19 +46,21 @@ def test_energy_killer(exp: Experiment) -> None:
 
     killer(exp)
 
-    expected_alive = torch.tensor([True] + [False] * (n_cells - 1))
+    expected_alive = torch.tensor([True] + [False] * (n_cells - 1)).to(world.device)
     assert torch.equal(world.cells.alive[:n_cells], expected_alive)
 
 
 def test_energy_taxer(exp: Experiment) -> None:
     world = exp.world
     i_atp = chemistry.molname_2_idx["ATP"]
-    world.cells.molecules[:2, i_atp] = torch.tensor([0.015, 0.005])
-    world.cells.proteins[:2] = torch.tensor([1, 2])
+    world.cells.molecules[:2, i_atp] = torch.tensor([0.015, 0.005]).to(world.cells.molecules)
+    world.cells.proteins[:2] = torch.tensor([1, 2]).to(world.cells.proteins)
 
     EnergyTaxer(chem=chemistry)(exp)
 
-    assert torch.allclose(world.cells.molecules[:2, i_atp], torch.tensor([0.005, 0.0]))
+    assert torch.allclose(
+        world.cells.molecules[:2, i_atp], torch.tensor([0.005, 0.0]).to(world.cells.molecules)
+    )
 
 
 def test_x_replicator(exp: Experiment) -> None:
@@ -72,20 +74,22 @@ def test_x_replicator(exp: Experiment) -> None:
 
     for i in replicator.eis:
         cellmols[:n_cells, i] = 1.0
-    cellmols[:n_cells, i_x] = torch.tensor([6.0, 5.0] + [6.0] * len(replicator.eis))
+    cellmols[:n_cells, i_x] = torch.tensor([6.0, 5.0] + [6.0] * len(replicator.eis)).to(cellmols)
     for cell_idx, i in enumerate(replicator.eis, start=2):
         cellmols[cell_idx, i] = EnergyKiller.e_min / 2
 
     divided = replicator(exp)
     cellmols = world.cells.molecules
 
-    expected_parents = torch.tensor([True, False] + [False] * len(replicator.eis))
+    expected_parents = torch.tensor([True, False] + [False] * len(replicator.eis)).to(world.device)
     assert torch.equal(divided[:n_cells], expected_parents)
     assert int(divided.sum()) == 2
     assert int(world.cells.alive.sum()) == n_cells + 1
-    assert torch.allclose(cellmols[divided, i_x], torch.tensor([0.5, 0.5]))
+    assert torch.allclose(cellmols[divided, i_x], torch.tensor([0.5, 0.5]).to(cellmols))
     assert cellmols[1, i_x] == 5.0
-    assert torch.equal(cellmols[2:n_cells, i_x], torch.full((len(replicator.eis),), 6.0))
+    assert torch.equal(
+        cellmols[2:n_cells, i_x], torch.full((len(replicator.eis),), 6.0).to(cellmols)
+    )
 
 
 def test_c_replicator() -> None:
