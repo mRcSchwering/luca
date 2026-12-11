@@ -70,7 +70,7 @@ def _show_reactions(**_) -> None:
     print_markdown_table(records=records)
 
 
-def _gen_world(map_size: int) -> None:
+def _gen_world(map_size: int, **_) -> None:
     world = ms.World(
         chemistry=chemistry.chemistry, culture_kwargs={"map_size": map_size}, device=DEVICE
     )
