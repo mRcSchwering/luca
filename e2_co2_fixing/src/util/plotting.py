@@ -74,7 +74,7 @@ def plot_mutations(
     runsdir: Path,
 ) -> tuple[ggplot, str]:
     world = ms.World.from_file(rundir=runsdir, device=DEVICE)
-    N2 = world.culture.N2
+    n = min(world.culture.N2, 1000)
     n_gens = 500
     nth = n_gens // 100
     mutation_factors = [1, 10, 100]
@@ -85,7 +85,7 @@ def plot_mutations(
             sub_rate=world.mutator.sub_rate * fact,
             indel_rate=world.mutator.indel_rate * fact,
         )
-        orig_genomes = ms.StrArray.from_strings([ms.random_genome() for _ in range(N2)])
+        orig_genomes = ms.StrArray.from_strings([ms.random_genome() for _ in range(n)])
         genomes = ms.StrArray.from_strings([d for d in orig_genomes])
         label = f"{fact} x" if fact > 1 else "default"
         for gen_i in range(n_gens + 1):
@@ -100,7 +100,7 @@ def plot_mutations(
                 records.append(
                     {
                         "generation": gen_i + 1,
-                        "mutated": n_mut / N2,
+                        "mutated": n_mut / n,
                         "Jaccard": float("nan") if n_mut < 1 else sum(jaccs) / n_mut,
                         "ANI": float("nan") if n_mut < 1 else sum(anis) / n_mut,
                         "mutations": label,
