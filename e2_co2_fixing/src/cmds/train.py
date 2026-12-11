@@ -39,6 +39,8 @@ def _random_init(genome_size: int, **_) -> None:
 
 def _plain_training(
     initstate: str,
+    target_generation: int,
+    mutator_factor: float,
     max_cell_age: float,
     max_trial_passages: int,
     max_trial_time: int,
@@ -48,12 +50,23 @@ def _plain_training(
     **_,
 ) -> None:
     statedir = get_statedir(initstate)
-    hparams = {"initstate": initstate}
+    hparams = {
+        "initstate": initstate,
+        "target-generation": target_generation,
+        "mutator-factor": mutator_factor,
+        "max_cell_age": max_cell_age,
+        "max-trial-passages": max_trial_passages,
+        "max-trial-time": max_trial_time,
+        "min-trial-confl": min_trial_confl,
+        "max-trials": max_trials,
+        "max-run-steps": max_run_steps,
+    }
 
     world = ms.World.from_file(rundir=RUNSDIR, device=DEVICE)
     exp = Experiment(
         world=world,
-        mutator_kwargs={"factor": 10, "progress_range": (0.3, 0.7)},
+        progressor_kwargs={"target_gen": target_generation},
+        mutator_kwargs={"factor": mutator_factor, "progress_range": (0.3, 0.7)},
         mediawell_kwargs={
             "subs": [d.name for d in substrates],
             "cofs": [d.name for d in cofactors],
@@ -94,10 +107,12 @@ def register(parser: ArgumentParser) -> None:
 
     plain_parser = subparsers.add_parser("plain")
     plain_parser.add_argument("initstate", type=str)
+    plain_parser.add_argument("--target-generation", type=int, default=100)
+    plain_parser.add_argument("--mutator-factor", type=float, default=1)
     plain_parser.add_argument("--max-cell-age", type=float, default=1000.0)
     plain_parser.add_argument("--max-trial-passages", type=int, default=1_000)
     plain_parser.add_argument("--max-trial-time", type=int, default=100_000)
     plain_parser.add_argument("--min-trial-confl", type=float, default=0.05)
     plain_parser.add_argument("--max-trials", type=int, default=5)
-    plain_parser.add_argument("--max-run-steps", type=int, default=100_000)
+    plain_parser.add_argument("--max-run-steps", type=int, default=1_000_000)
     plain_parser.set_defaults(func=_plain_training)

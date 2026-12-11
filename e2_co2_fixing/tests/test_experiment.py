@@ -5,6 +5,7 @@ import pytest
 import torch
 
 from src.chemistry import chemistry, cofactors, substrates
+from src.config import DEVICE
 from src.experiment import (
     CReplicator,
     EnergyKiller,
@@ -22,7 +23,7 @@ from src.experiment import (
 
 @pytest.fixture
 def world() -> ms.World:
-    world = ms.World(chemistry=chemistry, culture_kwargs={"map_size": 5})
+    world = ms.World(chemistry=chemistry, culture_kwargs={"map_size": 5}, device=DEVICE)
     n_cells = len(EnergyKiller(chem=chemistry).eis) + 1
     world.spawn_cells(genomes=[ms.random_genome(100) for _ in range(n_cells)])
     return world
@@ -91,7 +92,7 @@ def test_c_replicator() -> None:
     n_per_group = 2000  # 1 low-carbon, 1 high-carbon group
     n_controls = 2  # to check low age or low energy
     n_cells = 2 * n_per_group + n_controls
-    world = ms.World(chemistry=chemistry, culture_kwargs={"map_size": 100})
+    world = ms.World(chemistry=chemistry, culture_kwargs={"map_size": 100}, device=DEVICE)
     genome = ms.random_genome(100)
     world.spawn_cells(genomes=[genome] * n_cells)
     exp = Experiment(world=world)
@@ -115,8 +116,8 @@ def test_c_replicator() -> None:
 
     low_carbon_rate = float(divided[:n_per_group].sum()) / n_per_group
     high_carbon_rate = float(divided[n_per_group : 2 * n_per_group].sum()) / n_per_group
-    assert low_carbon_rate == pytest.approx(0.05, abs=0.015)
-    assert high_carbon_rate == pytest.approx(0.09, abs=0.015)
+    assert low_carbon_rate == pytest.approx(0.0075, abs=0.015)
+    assert high_carbon_rate == pytest.approx(0.0525, abs=0.015)
     assert high_carbon_rate > low_carbon_rate
     assert not divided[2 * n_per_group : n_cells].any()
     assert torch.isclose(world.cells.molecules[:, carbon_i].sum(), carbon_total_before)
@@ -146,7 +147,7 @@ def test_mutator(exp: Experiment, monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_passager(monkeypatch: pytest.MonkeyPatch) -> None:
     map_size = 50
-    world = ms.World(chemistry=chemistry, culture_kwargs={"map_size": map_size})
+    world = ms.World(chemistry=chemistry, culture_kwargs={"map_size": map_size}, device=DEVICE)
     n_cells = int(map_size**2 * 0.65)
     genome = ms.random_genome(100)
     world.spawn_cells(genomes=[genome] * n_cells)
@@ -243,7 +244,7 @@ def test_growth_rate_updater(exp: Experiment) -> None:
     # doubled after 10s
     exp.time = 20
     world.spawn_cells(genomes=[ms.random_genome(100) for _ in range(n0)])
-    assert gru(exp) == pytest.approx(math.log(2) / 10)
+    assert gru(exp) == pytest.approx(math.log(2) / 10 * 3600)
 
     # no time passed
     assert math.isnan(gru(exp))
@@ -261,7 +262,7 @@ def test_growth_rate_updater(exp: Experiment) -> None:
     # doubled agein after 1s
     exp.time = 41
     world.spawn_cells(genomes=[ms.random_genome(100) for _ in range(n0)])
-    assert gru(exp) == pytest.approx(math.log(2))
+    assert gru(exp) == pytest.approx(math.log(2) * 3600)
 
 
 def test_experiment_checks_periodically(exp: Experiment, monkeypatch: pytest.MonkeyPatch) -> None:

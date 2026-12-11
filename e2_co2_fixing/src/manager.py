@@ -94,7 +94,7 @@ class Monitor:
                 x = float(cellmols[alive, idx].mean())
                 self.writer.add_scalar(f"MoleculesInt/{mol}[mM]", x, exp.time)
 
-        self.writer.add_scalar("Cells/GrowthRate[1/s]", exp.growth_rate, exp.time)
+        self.writer.add_scalar("Cells/GrowthRate[1/h]", exp.growth_rate, exp.time)
         self.writer.add_scalar("Other/Passage", exp.passage, exp.time)
         self.writer.add_scalar("Other/Progress", exp.progress, exp.time)
 
@@ -102,7 +102,7 @@ class Monitor:
         dwall = wall_time - self.wall_time
         dsim = exp.time - self.exp_time
         if dsim > 0:
-            self.writer.add_scalar("Other/WallTime[1/s]", dwall / dsim, exp.time)
+            self.writer.add_scalar(f"Other/WallSimRatio[s/{dsim}s]", dwall, exp.time)
         self.wall_time = wall_time
         self.exp_time = exp.time
 
@@ -241,10 +241,10 @@ class Manager:
 
     def _rollback(self, exp: Experiment) -> bool:
         log.info("Rolling back trial")
+        states = self.checkpointer.get_sorted_states()
 
         self.trial += 1
         if self.trial >= self.max_trials:
-            states = self.checkpointer.get_sorted_states()
             if len(states) > 1:
                 log.info("Reached %s trials. Deleting previous checkpoint", self.trial)
                 self.checkpointer.rm_last_state()

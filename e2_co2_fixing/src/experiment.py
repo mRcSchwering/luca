@@ -55,7 +55,7 @@ class XReplicator:
     def __call__(self, exp: "Experiment") -> torch.Tensor:
         cell_molecules = exp.world.cells.molecules
 
-        masks = [cell_molecules[:, i] >= EnergyKiller.e_min for i in self.eis]
+        masks = [cell_molecules[:, i] >= EnergyKiller.e_min * 2 for i in self.eis]
         energy_mask = torch.stack(masks).all(dim=0)
 
         x_mask = cell_molecules[:, self.i_x] > self.x_cost
@@ -74,7 +74,7 @@ class CReplicator:
     """Replicate cells based on fixed carbon"""
 
     p_max = 0.1  # maximum replication likelihood
-    k_m = 10  # fixed carbon concentration at 0.5 p_max
+    k_m = 100  # fixed carbon concentration at 0.5 p_max
     min_age = 100  # minimum allowed cell age for division
 
     def __init__(self, chem: ms.Chemistry) -> None:
@@ -240,11 +240,11 @@ class GenerationProgressor(StateMixin):
 
 
 class GrowthRateUpdater(StateMixin):
-    """Calculate growth rate based on cell counts"""
+    """Calculate growth rate per hour based on cell counts"""
 
     def __init__(self, world: ms.World, t0: float) -> None:
         self.n0 = world.cells.get_n_cells()
-        self.t0 = t0
+        self.t0 = t0  # s
 
     def __call__(self, exp: "Experiment") -> float:
         n1 = exp.world.cells.get_n_cells()
@@ -254,10 +254,10 @@ class GrowthRateUpdater(StateMixin):
             self.t0 = exp.time
             return float("nan")
 
-        value = math.log(n1 / self.n0) / dt
+        value = math.log(n1 / self.n0) / dt  # 1/s
         self.n0 = n1
         self.t0 = exp.time
-        return value
+        return value * 3600  # 1/h
 
 
 class Experiment(StateMixin):
@@ -281,7 +281,7 @@ class Experiment(StateMixin):
         self.last_check_time = 0
         self.check_interval = check_interval
         self.progress = 0.0
-        self.growth_rate = 0.0
+        self.growth_rate = 0.0  # per hour
         self.passage = 0
         self.time_step = time_step
         self.world = world

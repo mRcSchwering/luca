@@ -2,4 +2,4 @@
 #
 # Start tensorboard
 #
-uv run --no-sync tensorboard --logdir ./runs
+uv run --no-sync tensorboard --logdir ./runs --bind_all "$@"

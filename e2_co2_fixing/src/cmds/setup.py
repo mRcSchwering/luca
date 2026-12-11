@@ -81,7 +81,6 @@ _PLOTS: dict[str, Callable[[Path], tuple[ggplot, str]]] = {
     "genomes": plotting.plot_genome_sizes,
     "mutations": plotting.plot_mutations,
     "thermodynamics": plotting.plot_thermodynamics,
-    "stoichiometry": plotting.plot_stoichiometry,
     "selection": plotting.plot_selection,
 }
 
@@ -110,4 +109,4 @@ def register(parser: ArgumentParser) -> None:
     parser.add_argument("subcmd", choices=list(_subcmds))
     parser.set_defaults(func=run)
     parser.add_argument("--map-size", type=int, default=128)
-    parser.add_argument("--plots", nargs="*", action="store")
+    parser.add_argument("--plots", nargs="*", action="store", default=list(_PLOTS))

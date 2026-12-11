@@ -1,5 +1,20 @@
 # Experiment
 
+Experiments are run on a _RTX4000_ server with Quadro RTX4000 (8 GB GPU memory) by [paperspace.com](paperspace.com)
+on Ubuntu 22.04 Server in region AMS1 (Paperspace).
+Short test runs were done to find a good map size for the underlying hardware.
+Simulation speed and cell-time throughput evaluated at 50% confluency of different `mapsize` settings.
+
+| mapsize [voxel] | cells  | $t_{wall}$ [s] | $t_{sim}$ [s] | speed [s/s]| cell-time throughput [cell*s/s] | 
+|-----|--------|-----------|----------|------|------------------|
+| 256 | 33920  | 2.90      | 10       | 3.4  | 117e3            |
+| 128 | 8192   | 0.71      | 10       | 14.1 | 115e3            |
+| 64  | 2048   | 0.19      | 10       | 52.6 | 108e3            |
+
+With `mapsize=128` 1 hour can be simulated in under 5 minutes while still maintaining high cell-time throughput.
+A culture of 182 x 182 voxels spans about 1.64&nbsp;mm² and contains 16.4&nbsp;nL.
+A molecule species concentrated at 1&nbsp;mM in the medium would thus contain a total of 16.4&nbsp;pmol or about 10e12&nbsp;molecules.
+
 ## Genomes
 
 The plots below show what genome and proteome compositions can be expected.
@@ -12,12 +27,12 @@ _**Proteome distributions** derived from random genomes of 500 base paris. Numbe
 ## Thermodynamics
 
 The simulation plays out at 293&nbsp;K (about 20&nbsp;°C).
-Given the defined [chemistry](./chemistry.md) the plots below show how catalyzed reactions can be expected from random proteomes.
+Given the defined [chemistry](./chemistry.md) the plots below show what catalyzed reactions can be expected from random proteomes.
 They are derived from cells with random genomes of 500 base pairs each.
 
-![](./imgs/0-stoichiometry.png) ![](./imgs/0-thermodynamics.png)
+![reaction thermodynamics](./imgs/0-thermodynamics.png)
 
-_**Reaction stoichiometry and Gibbs free-energy distributions** Reaction stoichiometry (left) and Gibbs-free energy (right) distributions of enzymes and transporters derived from random genomes of 500 base pairs. Numbers and bold dashed lines represent medians. Light dashed lines represent 10 and 90 percentiles._
+_**Reaction thermodynamics** Reaction Gibbs-free energy (left) and stoichiometry (right) distributions of enzymes and transporters derived from random genomes of 500 base pairs. Numbers and bold dashed lines represent medians. Light dashed lines represent 10 and 90 percentiles._
 
 
 ## Selection
@@ -36,7 +51,7 @@ _**Selection functions** Functions that govern selection are per-protein ATP tax
 
 Additionally, there is another mode of replication.
 Cells older than 100&nbsp;s have a chance to replicate based on fixed carbon molecule concentrations.
-The probability of replicating is $p = 0.1 c / (c + 10)$ where $c$ is the sum of all fixed carbon molecule concentrations.
+The probability of replicating is $p = 0.1 c / (c + 100)$ where $c$ is the sum of all fixed carbon molecule concentrations.
 Fixed carbon molecules are all molcules which are not substrates, co-factors, or products.
 This mode of replication does not consume any molecules.
 

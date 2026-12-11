@@ -7,6 +7,7 @@ import pandas as pd
 from mizani.formatters import percent_format
 from plotnine import *  # pylint: disable=W0614,W0401
 
+from src.config import DEVICE
 from src.experiment import CReplicator, EnergyKiller, EnergyTaxer, XReplicator
 from src.util.misc import ani_from_jaccard, jaccard
 
@@ -17,7 +18,7 @@ _PE_WHITE_OUTLINE = [
 
 
 def plot_genome_sizes(runsdir: Path) -> tuple[ggplot, str]:
-    world = ms.World.from_file(rundir=runsdir)
+    world = ms.World.from_file(rundir=runsdir, device=DEVICE)
     n_cells = world.culture.N2
     dom_size = world.cells.genomics.dom_size_nt
 
@@ -72,7 +73,7 @@ def plot_genome_sizes(runsdir: Path) -> tuple[ggplot, str]:
 def plot_mutations(
     runsdir: Path,
 ) -> tuple[ggplot, str]:
-    world = ms.World.from_file(rundir=runsdir)
+    world = ms.World.from_file(rundir=runsdir, device=DEVICE)
     N2 = world.culture.N2
     n_gens = 500
     nth = n_gens // 100
@@ -122,57 +123,50 @@ def plot_mutations(
 
 
 def plot_thermodynamics(runsdir: Path) -> tuple[ggplot, str]:
-    world = ms.World.from_file(rundir=runsdir)
+    world = ms.World.from_file(rundir=runsdir, device=DEVICE)
     N2 = world.culture.N2
     genomes = [ms.random_genome() for _ in range(N2)]
     idxs = world.spawn_cells(genomes=genomes)
     is_prot = (world.cells._N_e[idxs] != 0).any(dim=2)
     k_e = world.cells._k_b[idxs] / world.cells._k_f[idxs]
+    kes = k_e[is_prot].flatten().tolist()
+    N_e = world.cells._N_b[idxs][is_prot] - world.cells._N_f[idxs][is_prot]
+    Nes = N_e[N_e != 0].flatten().abs().tolist()
 
-    df = pd.DataFrame({"Ke": k_e[is_prot].flatten()})
-    stats = df.describe(percentiles=[0.1, 0.5, 0.9])
-    med = stats.loc[["50%"]].melt()
-    std = stats.loc[["10%", "90%"]].melt()
+    df = pd.DataFrame(
+        {"v": ["Ke"] * len(kes) + ["Stoichiometric number"] * len(Nes), "n": kes + Nes}
+    )
+
+    avgs = df.groupby(["v"])["n"].median().reset_index()
+    avgs["l"] = [f"{d:.1f}" for d in avgs["n"]]
+    q01 = df.groupby(["v"])["n"].quantile(0.1).reset_index()
+    q01["l"] = [f"{d:.1f}" for d in q01["n"]]
+    q09 = df.groupby(["v"])["n"].quantile(0.9).reset_index()
+    q09["l"] = [f"{d:.1f}" for d in q09["n"]]
 
     return (
         ggplot(df)
-        + geom_histogram(aes(x="Ke", y=after_stat("width*density")), bins=10)
-        + geom_vline(aes(xintercept="value"), med, linetype="dashed", alpha=0.5)
-        + geom_vline(aes(xintercept="value"), std, linetype="dashed", alpha=0.2)
+        + geom_histogram(aes(x="n", y=after_stat("width*density")), bins=10)
+        + geom_vline(aes(xintercept="n"), data=avgs, linetype="dashed", alpha=0.5)
+        + geom_vline(aes(xintercept="n"), data=q09, linetype="dashed", alpha=0.2)
+        + geom_vline(aes(xintercept="n"), data=q01, linetype="dashed", alpha=0.2)
         + geom_text(
-            aes(x=np.inf, y=np.inf, label="value"),
+            aes(x=np.inf, y=np.inf, label="l"),
             ha="right",
             va="top",
-            data=med,
+            data=avgs,
             size=8,
-            format_string="{:.2e}",
             path_effects=_PE_WHITE_OUTLINE,
         )
         + scale_y_continuous(labels=percent_format())
+        + facet_wrap("v", ncol=3, scales="free_x")
         + scale_x_continuous(trans="log10")
-        + theme(axis_title=element_blank(), legend_position="none")
-        + theme(figure_size=(2, 1))
+        + theme(
+            figure_size=(6, 2),
+            axis_title_y=element_blank(),
+            axis_title_x=element_blank(),
+        )
     ), "0-thermodynamics.png"
-
-
-def plot_stoichiometry(runsdir: Path) -> tuple[ggplot, str]:
-    world = ms.World.from_file(rundir=runsdir)
-    N2 = world.culture.N2
-    genomes = [ms.random_genome() for _ in range(N2)]
-    idxs = world.spawn_cells(genomes=genomes)
-    is_prot = (world.cells._N_e[idxs] != 0).any(dim=2)
-    N_e = world.cells._N_b[idxs][is_prot] - world.cells._N_f[idxs][is_prot]
-    N_e = N_e[N_e != 0].flatten()
-
-    df = pd.DataFrame({"Stoichiometric number": N_e.tolist()})
-
-    return (
-        ggplot(df)
-        + geom_bar(aes(x="Stoichiometric number", y=after_stat("count/sum(count)")))
-        + scale_y_continuous(labels=percent_format())
-        + theme(axis_title=element_blank(), legend_position="none")
-        + theme(figure_size=(2, 1))
-    ), "0-stoichiometry.png"
 
 
 def _ekill(x: float) -> float:
@@ -202,11 +196,11 @@ def plot_selection(runsdir: Path) -> tuple[ggplot, str]:
     ]
     xreps = [
         {"t": "step", "p": "p(replication)", "v": "X [mM]", "x": x / 10, "y": _xrep(x / 10)}
-        for x in range(100)
+        for x in range(1000)
     ]
     sreps = [
         {"t": "line", "p": "p(replication)", "v": "carbon [mM]", "x": x / 10, "y": _crep(x / 10)}
-        for x in range(100)
+        for x in range(1000)
     ]
 
     df = pd.DataFrame.from_records(kills + xreps + sreps + prots)
