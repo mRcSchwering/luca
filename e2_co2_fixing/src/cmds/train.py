@@ -124,7 +124,7 @@ def register(parser: ArgumentParser) -> None:
     plain_parser.add_argument("--mutator-factor", type=float, default=1)
     plain_parser.add_argument("--max-cell-age", type=float, default=1000.0)
     plain_parser.add_argument("--max-trial-passages", type=int, default=100)
-    plain_parser.add_argument("--max-trial-time", type=int, default=10_000)
+    plain_parser.add_argument("--max-trial-time", type=int, default=100_000)
     plain_parser.add_argument("--min-trial-confl", type=float, default=0.01)
     plain_parser.add_argument("--max-trials", type=int, default=3)
     plain_parser.add_argument("--max-run-steps", type=int, default=1_000_000)
