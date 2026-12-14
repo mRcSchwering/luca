@@ -38,7 +38,8 @@ _**Reaction thermodynamics** Reaction Gibbs-free energy (left) and stoichiometry
 ## Selection
 
 Selection is governed by selective cell death and replication.
-Cells die if the intracellular concentration of one of the chemical energy carriers falls below 0.1&nbsp;mM.
+Cells die if the intracellular concentration of ATP or NADPH falls below 0.1&nbsp;mM.
+These molecules are required by all pathways as energy carrier or reducing agent.
 Energy carriers are ATP, NADPH, QH2, Fe-red, FADH2, Fd-red.
 Cells replicate if at least 5&nbsp;mM X is accumulated and energy carriers are abundant enough for the cell to not die after replication.
 The replication costs 5&nbsp;mM X and the descendant cells share all molecules (thus concentrations half).
