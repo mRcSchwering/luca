@@ -307,10 +307,103 @@ reactions = [
     Reaction([_pyruvate], 3 * [_X]),
 ]
 
+# used up, not recycled (in pathways), drive pathways
+substrates = [_CO2, _ATP, _NADPH, _Q, _Fered, _FADH2, _Fdred]
 
-substrates = [_CO2, _ATP, _NADPH, _QH2, _Fered, _FADH2, _Fdred]
+# endproducts, can be converted to X, block pathways
 products = [_G3P, _pyruvate, _acetylCoA]
+
+# endproducts (in pathways), block pathways
+cosubstrates = [_ADP, _AMP, _Pi, _PPi, _NADP, _FAD, _Feox, _Fdox, _QH2]
+
+# required for pathways but recycled
 cofactors = [_RuBP, _oxalacetate, _FH4, _HSCoA]
 
 
 chemistry = Chemistry(molecules=molecules, reactions=reactions)
+
+
+pathways = {
+    # Calvin Cycle
+    "CBB": [
+        Reaction([_RuBP] + [_CO2], 2 * [_3PGA]),
+        Reaction([_3PGA] + [_ATP], [_13BPG] + [_ADP]),
+        Reaction([_13BPG] + [_NADPH], [_G3P] + [_NADP]),
+        Reaction(5 * [_G3P], 3 * [_Ru5P]),
+        Reaction([_Ru5P] + [_ATP], [_RuBP] + [_ADP]),
+        Reaction([_G3P], 3 * [_X]),
+    ],
+    # 3-Hydroxypropionate Bicycle
+    "3HP": [
+        Reaction([_acetylCoA] + [_CO2] + [_ATP], [_malonylCoA] + [_ADP] + [_Pi]),
+        Reaction(
+            [_malonylCoA] + 3 * [_NADPH] + [_ATP], [_propionylCoA] + 3 * [_NADP] + [_AMP] + [_PPi]
+        ),
+        Reaction([_propionylCoA] + [_CO2] + [_ATP], [_methylmalonylCoA] + [_ADP] + [_Pi]),
+        Reaction([_methylmalonylCoA], [_succinylCoA]),
+        Reaction([_succinylCoA], [_succinate] + [_HSCoA]),
+        Reaction([_succinate] + [_Q], [_fumarate] + [_QH2]),
+        Reaction([_fumarate], [_malate]),
+        Reaction([_malate] + [_HSCoA], [_malylCoA]),
+        Reaction([_malylCoA], [_acetylCoA] + [_glyoxylate]),
+        Reaction([_propionylCoA] + [_glyoxylate], [_methylmalylCoA]),
+        Reaction([_methylmalylCoA], [_citramalylCoA]),
+        Reaction([_citramalylCoA], [_acetylCoA] + [_pyruvate]),
+        Reaction([_pyruvate], 3 * [_X]),
+    ],
+    # Wood–Ljungdahl cycle
+    "WL": [
+        Reaction([_CO2] + [_NADPH], [_formate] + [_NADP]),
+        Reaction([_formate] + [_FH4] + [_ATP], [_formylFH4] + [_ADP] + [_Pi]),
+        Reaction([_formylFH4] + [_NADPH], [_methylenFH4] + [_NADP]),
+        Reaction([_methylenFH4] + [_NADPH], [_methylFH4] + [_NADP]),
+        Reaction([_CO2] + 2 * [_Fered], [_CO] + 2 * [_Feox]),
+        Reaction([_methylFH4] + [_CO] + [_HSCoA], [_acetylCoA] + [_FH4]),
+        Reaction([_acetylCoA], [_HSCoA] + 2 * [_X]),
+    ],
+    # Reductive TCA
+    "rTCA": [
+        Reaction([_oxalacetate] + [_NADPH], [_malate] + [_NADP]),
+        Reaction([_malate], [_fumarate]),
+        Reaction([_fumarate] + [_FADH2], [_succinate] + [_FAD]),
+        Reaction([_succinate] + [_HSCoA] + [_ATP], [_succinylCoA] + [_ADP] + [_Pi]),
+        Reaction(
+            [_succinylCoA] + 2 * [_Fdred] + [_CO2], [_aketoglutarate] + [_HSCoA] + 2 * [_Fdox]
+        ),
+        Reaction([_aketoglutarate] + [_CO2] + [_NADPH], [_isocitrate] + [_NADP]),
+        Reaction([_isocitrate], [_citrate]),
+        Reaction([_citrate] + [_HSCoA] + [_ATP], [_oxalacetate] + [_acetylCoA] + [_ADP] + [_Pi]),
+        Reaction([_acetylCoA], [_HSCoA] + 2 * [_X]),
+    ],
+    # Dicarboxylate/4-Hydroxybutyrate Cycle
+    "DC-HB": [
+        Reaction([_acetylCoA] + [_CO2] + 2 * [_Fdred], [_pyruvate] + 2 * [_Fdox] + [_HSCoA]),
+        Reaction([_pyruvate] + [_ATP] + [_Pi], [_PEP] + [_AMP] + [_PPi]),
+        Reaction([_PEP] + [_CO2], [_oxalacetate] + [_Pi]),
+        Reaction([_oxalacetate] + [_NADPH], [_malate] + [_NADP]),
+        Reaction([_malate], [_fumarate]),
+        Reaction([_fumarate] + 2 * [_Fdred], [_succinate] + 2 * [_Fdox]),
+        Reaction([_succinate] + [_HSCoA] + [_ATP], [_succinylCoA] + [_ADP] + [_Pi]),
+        Reaction([_succinylCoA] + 2 * [_Fdred], [_succinicsemialdehyde] + [_HSCoA] + 2 * [_Fdox]),
+        Reaction([_succinicsemialdehyde] + [_NADPH], [_4hydroxybutyrate] + [_NADP]),
+        Reaction([_4hydroxybutyrate] + [_HSCoA] + [_ATP], [_hydroxybutyrylCoA] + [_AMP] + [_PPi]),
+        Reaction([_hydroxybutyrylCoA] + [_NADP], [_acetoacetylCoA] + [_NADPH]),
+        Reaction([_acetoacetylCoA] + [_HSCoA], 2 * [_acetylCoA]),
+        Reaction([_acetylCoA], [_HSCoA] + 2 * [_X]),
+    ],
+    # 3-Hydroxypropionate/4-Hydroxybutyrate Cycle
+    "3HP-4HB": [
+        Reaction([_acetylCoA] + [_CO2] + [_ATP], [_malonylCoA] + [_ADP] + [_Pi]),
+        Reaction(
+            [_malonylCoA] + 3 * [_NADPH] + [_ATP], [_propionylCoA] + 3 * [_NADP] + [_AMP] + [_PPi]
+        ),
+        Reaction([_propionylCoA] + [_CO2] + [_ATP], [_methylmalonylCoA] + [_ADP] + [_Pi]),
+        Reaction([_methylmalonylCoA], [_succinylCoA]),
+        Reaction([_succinylCoA] + [_NADPH], [_succinicsemialdehyde] + [_HSCoA] + [_NADP]),
+        Reaction([_succinicsemialdehyde] + [_NADPH], [_4hydroxybutyrate] + [_NADP]),
+        Reaction([_4hydroxybutyrate] + [_HSCoA] + [_ATP], [_hydroxybutyrylCoA] + [_AMP] + [_PPi]),
+        Reaction([_hydroxybutyrylCoA] + [_NADP], [_acetoacetylCoA] + [_NADPH]),
+        Reaction([_acetoacetylCoA] + [_HSCoA], 2 * [_acetylCoA]),
+        Reaction([_acetylCoA], [_HSCoA] + 2 * [_X]),
+    ],
+}

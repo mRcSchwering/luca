@@ -50,11 +50,19 @@ Finally, each protein is taxed with 0.01&nbsp;mM ATP per 10&nbsp;s.
 _**Selection functions** Functions that govern selection are per-protein ATP taxation (left), energy-dependent cell death (middle), and X-dependent or carbon-dependent cell replication (right). These events are evaluated every 10&nbsp;s_
 
 Additionally, there is another mode of replication.
-Cells older than 100&nbsp;s have a chance to replicate based on fixed carbon molecule concentrations.
+Cells older than 100&nbsp;s have a chance to replicate based on intermediate fixed carbon molecule concentrations.
 The probability of replicating is $p = 0.1 c / (c + 100)$ where $c$ is the sum of all fixed carbon molecule concentrations.
-Fixed carbon molecules are all molcules which are not substrates, co-factors, or products.
+Fixed carbon molecules are the 28 molcule species which are not substrates, co-substrates, co-factors, or products.
 This mode of replication does not consume any molecules.
 
+## Growth
+
+Cells can replicate every 10 simulated seconds when accumulating X as replication mechanism (see [Selection](#selection) above).
+Thus, the maximum growth rate is around 150 per hour.
+With 20%-70% passaging this would mean around 30&nbsp;s between passages.
+Cells that rely on intermediate fixed carbon molecule concentrations can have a maximum growth rate of around 25 per hour.
+However, the expected growth rate given maximum concentrations is around 15 per hour.
+That's around 300&nbsp;s between passages with 20%-70% passaging.
 
 ## Mutations
 

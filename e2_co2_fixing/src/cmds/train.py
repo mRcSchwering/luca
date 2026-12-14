@@ -2,14 +2,14 @@ from argparse import ArgumentParser
 
 import magicsoup as ms
 
-from src.chemistry import chemistry, cofactors, substrates
+from src.chemistry import chemistry, cofactors, cosubstrates, pathways, substrates
 from src.config import DEVICE, RUNSDIR
 from src.experiment import Experiment
 from src.manager import Manager
 from src.util.misc import get_rundir, get_statedir, write_hparams
 
 
-def _random_init(genome_size: int, **_) -> None:
+def _init(genome: str, genome_size: int, **_) -> None:
     hparams = {"genome_size": genome_size}
 
     world = ms.World.from_file(rundir=RUNSDIR, device=DEVICE)
@@ -21,12 +21,19 @@ def _random_init(genome_size: int, **_) -> None:
         },
     )
 
-    rundir = get_rundir("0-randinit")
+    rundir = get_rundir(f"0-init-{genome}")
     rundir.mkdir(parents=True, exist_ok=True)
     write_hparams(rundir=rundir, data=hparams)
 
-    trnsp = ms.ProteinSynthesizer(transported_molecules=[world.chemistry.molname_2_mol["ATP"]])
-    synth = ms.GenomeSynthesizer(world=world, proteins=[trnsp], target_size=genome_size)
+    prots = [
+        ms.ProteinSynthesizer(transported_molecules=[d])
+        for d in cofactors + substrates + cosubstrates
+    ]
+    if genome != "random":
+        reacts = pathways[genome]
+        prots.extend([ms.ProteinSynthesizer(catalyzed_reactions=[d]) for d in reacts])
+
+    synth = ms.GenomeSynthesizer(world=world, proteins=prots, target_size=genome_size)
 
     exp.mediawell(exp)
     n_cells = int(0.5 * world.culture.map_size**2)
@@ -102,17 +109,18 @@ def register(parser: ArgumentParser) -> None:
     subparsers = parser.add_subparsers(required=True)
 
     init_parser = subparsers.add_parser("init")
+    init_parser.add_argument("genome", type=str, choices=["random"] + list(pathways))
     init_parser.add_argument("--genome-size", type=int, default=500)
-    init_parser.set_defaults(func=_random_init)
+    init_parser.set_defaults(func=_init)
 
     plain_parser = subparsers.add_parser("plain")
     plain_parser.add_argument("initstate", type=str)
     plain_parser.add_argument("--target-generation", type=int, default=100)
     plain_parser.add_argument("--mutator-factor", type=float, default=1)
     plain_parser.add_argument("--max-cell-age", type=float, default=1000.0)
-    plain_parser.add_argument("--max-trial-passages", type=int, default=1_000)
-    plain_parser.add_argument("--max-trial-time", type=int, default=100_000)
+    plain_parser.add_argument("--max-trial-passages", type=int, default=100)
+    plain_parser.add_argument("--max-trial-time", type=int, default=10_000)
     plain_parser.add_argument("--min-trial-confl", type=float, default=0.05)
-    plain_parser.add_argument("--max-trials", type=int, default=5)
+    plain_parser.add_argument("--max-trials", type=int, default=3)
     plain_parser.add_argument("--max-run-steps", type=int, default=1_000_000)
     plain_parser.set_defaults(func=_plain_training)

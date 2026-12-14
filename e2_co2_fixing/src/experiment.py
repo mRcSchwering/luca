@@ -6,7 +6,7 @@ from typing import TypedDict
 import magicsoup as ms
 import torch
 
-from src.chemistry import cofactors, molecules, products, substrates
+from src.chemistry import cofactors, cosubstrates, molecules, products, substrates
 from src.util.mixins import StateMixin
 
 _energy_mols = ["ATP", "NADPH", "QH2", "Fe-red", "FADH2", "Fd-red"]
@@ -78,7 +78,8 @@ class CReplicator:
     min_age = 100  # minimum allowed cell age for division
 
     def __init__(self, chem: ms.Chemistry) -> None:
-        mols = [d.name for d in molecules if d not in substrates + cofactors + products]
+        excl = substrates + cofactors + products + cosubstrates
+        mols = [d.name for d in molecules if d not in excl]
         m2i = chem.molname_2_idx
         self.eis = [m2i[m] for m in _energy_mols]
         self.cis = [m2i[m] for m in mols]
