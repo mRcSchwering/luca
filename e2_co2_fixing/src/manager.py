@@ -134,6 +134,8 @@ class EarlyStopperKwargs(TypedDict, total=False):
     max_age: float
     max_time: int
     min_confl: float
+    min_growth_rate: float
+    min_growth_rate_lag_time: int
 
 
 class EarlyStopper:
@@ -143,11 +145,15 @@ class EarlyStopper:
         max_age: float = 1000.0,
         max_time: int = 100_000,
         min_confl: float = 0.05,
+        min_growth_rate: float = 1.0,
+        min_growth_rate_lag_time: int = 100_000,
     ) -> None:
         self.max_passages = max_passages
         self.max_age = max_age
         self.max_time = max_time
         self.min_confl = min_confl
+        self.min_growth_rate = min_growth_rate
+        self.min_growth_rate_lag_time = min_growth_rate_lag_time
 
     def __call__(self, exp: Experiment) -> bool:
         if exp.time > self.max_time:
@@ -164,6 +170,10 @@ class EarlyStopper:
 
         if float(exp.world.cells.ages[exp.world.cells.alive].median()) > self.max_age:
             log.info("Reached maximum cell age")
+            return True
+
+        if exp.time >= self.min_growth_rate_lag_time and not exp.growth_rate > self.min_growth_rate:
+            log.info("Growth rate did not exceed minimum after lag phase")
             return True
 
         return False

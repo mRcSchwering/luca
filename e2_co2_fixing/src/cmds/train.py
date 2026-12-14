@@ -59,6 +59,8 @@ def _plain_training(
     min_trial_confl: float,
     max_trials: int,
     max_run_steps: int,
+    min_growth_rate: float,
+    min_growth_rate_lag_time: int,
     **_,
 ) -> None:
     statedir = get_statedir(initstate)
@@ -101,6 +103,8 @@ def _plain_training(
             "max_passages": max_trial_passages,
             "max_time": max_trial_time,
             "min_confl": min_trial_confl,
+            "min_growth_rate": min_growth_rate,
+            "min_growth_rate_lag_time": min_growth_rate_lag_time,
         },
     ) as mngr:
         success, msg = mngr.run(exp)
@@ -128,4 +132,6 @@ def register(parser: ArgumentParser) -> None:
     plain_parser.add_argument("--min-trial-confl", type=float, default=0.01)
     plain_parser.add_argument("--max-trials", type=int, default=3)
     plain_parser.add_argument("--max-run-steps", type=int, default=1_000_000)
+    plain_parser.add_argument("--min-growth-rate", type=float, default=1.0)
+    plain_parser.add_argument("--min-growth-rate-lag-time", type=int, default=10_000)
     plain_parser.set_defaults(func=_plain_training)

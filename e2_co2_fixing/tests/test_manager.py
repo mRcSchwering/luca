@@ -57,19 +57,38 @@ def exp() -> Experiment:
 
 
 @pytest.mark.parametrize(
-    "psg, time, age, confl, stop",
+    "psg, time, age, confl, growth_rate, min_growth_rate, min_growth_rate_lag_time, stop",
     [
-        (10, 10, 10, 0.2, False),  # don't stop
-        (10, 10, 10, 0.0, True),  # low confluence
-        (11, 10, 10, 0.2, True),  # high passage
-        (10, 11, 10, 0.2, True),  # high time
-        (10, 10, 11, 0.2, True),  # high age
+        (10, 10, 10, 0.2, 0.0, 1e6, 10_000, False),  # don't stop
+        (10, 10, 10, 0.0, 0.2, 1e6, 10_000, True),  # low confluence
+        (11, 10, 10, 0.2, 0.2, 1e6, 10_000, True),  # high passage
+        (10, 20_001, 10, 0.2, 0.2, 1e6, 10_000, True),  # high time
+        (10, 10, 11, 0.2, 0.2, 1e6, 10_000, True),  # high age
+        (10, 9_999, 10, 0.2, 0.2, 0.5, 10_000, False),  # before growth check
+        (10, 10_000, 10, 0.2, 0.2, 0.5, 10_000, True),  # below growth rate
+        (10, 10_000, 10, 0.2, 0.5, 0.5, 10_000, True),  # growth rate must exceed
+        (10, 10_000, 10, 0.2, 0.6, 0.5, 10_000, False),  # above growth rate
     ],
 )
 def test_early_stopping(
-    exp: Experiment, psg: int, time: int, age: float, confl: float, stop: bool
+    exp: Experiment,
+    psg: int,
+    time: int,
+    age: float,
+    confl: float,
+    growth_rate: float,
+    min_growth_rate: float,
+    min_growth_rate_lag_time: int,
+    stop: bool,
 ) -> None:
-    stopper = EarlyStopper(max_passages=10, max_time=10, max_age=10, min_confl=0.1)
+    stopper = EarlyStopper(
+        max_passages=10,
+        max_time=20_000,
+        max_age=10,
+        min_confl=0.1,
+        min_growth_rate=min_growth_rate,
+        min_growth_rate_lag_time=min_growth_rate_lag_time,
+    )
 
     # setup confluency
     n_cells = int(exp.world.culture.map_size**2 * confl)
@@ -82,6 +101,7 @@ def test_early_stopping(
     # setup time and passage
     exp.time = time
     exp.passage = psg
+    exp.growth_rate = growth_rate
 
     # test
     assert stopper(exp) is stop
