@@ -2,7 +2,7 @@ from argparse import ArgumentParser
 
 import magicsoup as ms
 
-from src.chemistry import chemistry, cofactors, cosubstrates, pathways, substrates
+from src.chemistry import _ATP, chemistry, cofactors, cosubstrates, pathways, substrates
 from src.config import DEVICE, RUNSDIR
 from src.experiment import Experiment
 from src.manager import Manager
@@ -25,15 +25,20 @@ def _init(genome: str, genome_size: int, **_) -> None:
     rundir.mkdir(parents=True, exist_ok=True)
     write_hparams(rundir=rundir, data=hparams)
 
-    prots = [
-        ms.ProteinSynthesizer(transported_molecules=[d])
-        for d in cofactors + substrates + cosubstrates
-    ]
-    if genome != "random":
+    prots = []
+
+    if genome == "random":
+        prots.append(ms.ProteinSynthesizer(transported_molecules=[_ATP]))
+    else:
         reacts = pathways[genome]
         prots.extend([ms.ProteinSynthesizer(catalyzed_reactions=[d]) for d in reacts])
+        react_mols = {dd for d in reacts for dd in d.substrates + d.products}
+        trnsp_mols = set(cofactors + substrates + cosubstrates) & react_mols
+        prots.extend([ms.ProteinSynthesizer(transported_molecules=[d]) for d in trnsp_mols])
 
-    synth = ms.GenomeSynthesizer(world=world, proteins=prots, target_size=genome_size)
+    synth = ms.GenomeSynthesizer(
+        world=world, proteins=prots, target_size=None if len(prots) > 9 else 500
+    )
 
     exp.mediawell(exp)
     n_cells = int(0.5 * world.culture.map_size**2)
@@ -120,7 +125,7 @@ def register(parser: ArgumentParser) -> None:
     plain_parser.add_argument("--max-cell-age", type=float, default=1000.0)
     plain_parser.add_argument("--max-trial-passages", type=int, default=100)
     plain_parser.add_argument("--max-trial-time", type=int, default=10_000)
-    plain_parser.add_argument("--min-trial-confl", type=float, default=0.05)
+    plain_parser.add_argument("--min-trial-confl", type=float, default=0.01)
     plain_parser.add_argument("--max-trials", type=int, default=3)
     plain_parser.add_argument("--max-run-steps", type=int, default=1_000_000)
     plain_parser.set_defaults(func=_plain_training)
