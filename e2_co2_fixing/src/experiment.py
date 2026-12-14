@@ -9,7 +9,7 @@ import torch
 from src.chemistry import cofactors, cosubstrates, molecules, products, substrates
 from src.util.mixins import StateMixin
 
-_energy_mols = ["ATP", "NADPH", "QH2", "Fe-red", "FADH2", "Fd-red"]
+_energy_mols = ["ATP", "NADPH"]  # , "QH2", "Fe-red", "FADH2", "Fd-red"]
 
 
 class EnergyKiller:
