@@ -312,15 +312,15 @@ class Experiment(StateMixin):
         self.time += self.time_step
 
         if self.time - self.last_check_time >= self.check_interval:
+            self.last_check_time = self.time
+            self.growth_rate = self.grupdater(self)
+            self.progress = self.progressor(self)
             if self.passager(self):
                 self.passage += 1
                 self.world.compact()
                 self.mediawell(self)
                 self.genomeeditor(self)
-
-            self.growth_rate = self.grupdater(self)
-            self.progress = self.progressor(self)
-            self.last_check_time = self.time
+                self.grupdater.n0 = self.world.cells.get_n_cells()
 
     def save_state(self, statedir: Path, only_world: bool = False) -> None:
         self.world.save_state(statedir=statedir / "world")

@@ -309,12 +309,12 @@ def test_experiment_checks_periodically(exp: Experiment, monkeypatch: pytest.Mon
         "killer",  # Remove cells below the energy threshold.
         "replicator",  # Divide eligible cells.
         "mutator",  # Mutate newly divided cells.
+        "growth_rate_updater",  # Update growth rate at the check.
+        "progressor",  # Update progress at the check.
         "passager",  # Check whether passage is needed.
         "compact",  # Compact after a passage.
         "mediawell",  # Replenish medium after a passage.
         "genomeeditor",  # Edit genomes after a passage.
-        "growth_rate_updater",  # Update growth rate at the check.
-        "progressor",  # Update progress at the check.
         "advance",  # Advance to time 15; no check yet.
         "taxer",  # Apply energy costs.
         "killer",  # Remove cells below the energy threshold.
@@ -325,9 +325,9 @@ def test_experiment_checks_periodically(exp: Experiment, monkeypatch: pytest.Mon
         "killer",  # Remove cells below the energy threshold.
         "replicator",  # Divide eligible cells.
         "mutator",  # Mutate newly divided cells.
-        "passager",  # Check whether passage is needed.
         "growth_rate_updater",  # Update growth rate at the check.
         "progressor",  # Update progress at the check.
+        "passager",  # Check whether passage is needed.
     ]
     assert exp.time == 20
     assert exp.last_check_time == 20
