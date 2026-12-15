@@ -2,16 +2,13 @@ version = 1
 revision = 5
 requires-python = ">=3.12"
 resolution-markers = [
-    "python_full_version >= '3.15' and sys_platform == 'win32'",
-    "python_full_version >= '3.15' and sys_platform == 'emscripten'",
-    "python_full_version >= '3.15' and sys_platform != 'emscripten' and sys_platform != 'win32'",
-    "python_full_version == '3.14.*' and sys_platform == 'win32'",
-    "python_full_version == '3.14.*' and sys_platform == 'emscripten'",
-    "python_full_version == '3.14.*' and sys_platform != 'emscripten' and sys_platform != 'win32'",
+    "python_full_version >= '3.14' and sys_platform == 'win32'",
+    "python_full_version >= '3.14' and sys_platform == 'emscripten'",
+    "python_full_version >= '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32'",
     "python_full_version == '3.13.*' and sys_platform == 'win32'",
-    "python_full_version == '3.13.*' and sys_platform != 'emscripten' and sys_platform != 'win32'",
-    "python_full_version < '3.14' and sys_platform == 'emscripten'",
     "python_full_version < '3.13' and sys_platform == 'win32'",
+    "python_full_version < '3.14' and sys_platform == 'emscripten'",
+    "python_full_version == '3.13.*' and sys_platform != 'emscripten' and sys_platform != 'win32'",
     "python_full_version < '3.13' and sys_platform != 'emscripten' and sys_platform != 'win32'",
 ]
 
@@ -509,7 +506,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "magicsoup", specifier = ">=2.0.2,<3" },
+    { name = "magicsoup", specifier = ">=2.0.3,<3" },
     { name = "pandas", specifier = ">=3.1,<3.2" },
     { name = "plotnine", specifier = ">=0,<1" },
     { name = "tensorboard", specifier = ">=2,<3" },
@@ -525,16 +522,15 @@ dev = [
 
 [[package]]
 name = "magicsoup"
-version = "2.0.2"
+version = "2.0.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy" },
     { name = "torch" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/6f/83/c5bdccd3960e90ca6212dbda104c1438c235f2f4ac433b16a0dfe517ab1a/magicsoup-2.0.2-cp39-abi3-macosx_11_0_arm64.whl", hash = "sha256:25ddb95cef830a225a3076acea256364dcacc329bf1ecac27a4e1b432166ccc9", size = 466780, upload-time = "2026-12-03T21:29:48.344Z" },
-    { url = "https://files.pythonhosted.org/packages/d8/58/c6db1a610d4687e00ec710259700d5b467aeb6f7fd4f8800bb46bdb318d1/magicsoup-2.0.2-cp39-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:2a77ab1547df8e2b13ff71cc6f1bd6d9796f0d02dabcab089cd4c282308023b6", size = 527658, upload-time = "2026-12-03T21:29:49.745Z" },
-    { url = "https://files.pythonhosted.org/packages/7d/dd/9cbe98d8a4ebb209f9053244e7e7e3b4b3e84cf6dda3f77710433ee16a9f/magicsoup-2.0.2-cp39-abi3-win_amd64.whl", hash = "sha256:d8d26c4890c53a2fda01bb07551d5466fe1ab8a3218e4352467141014a900ed2", size = 349362, upload-time = "2026-12-03T21:29:50.824Z" },
+    { url = "https://files.pythonhosted.org/packages/94/6f/b1a8c83c46fe1923102747fe42f9548a85b88926ba7338dd6a871ce1f248/magicsoup-2.0.3-cp39-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:795907b8284a42b0c6864a66bf82c6d20b2b214135fa3bff4b4eda415d5030c6", size = 527694, upload-time = "2026-12-15T16:55:17.209Z" },
+    { url = "https://files.pythonhosted.org/packages/ee/ef/8aafe95fbccaed857eb43fa23a56295d441d2ab141fb0493d965dddbf6f7/magicsoup-2.0.3-cp39-abi3-win_amd64.whl", hash = "sha256:88c302816be52cdcbbecfc4bf43d566780417108919d1c078d41d307fa70ba14", size = 349401, upload-time = "2026-12-15T16:55:18.376Z" },
 ]
 
 [[package]]
@@ -1364,15 +1360,12 @@ name = "statsmodels"
 version = "0.15.0"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
-    "python_full_version >= '3.15' and sys_platform == 'win32'",
-    "python_full_version >= '3.15' and sys_platform == 'emscripten'",
-    "python_full_version >= '3.15' and sys_platform != 'emscripten' and sys_platform != 'win32'",
-    "python_full_version == '3.14.*' and sys_platform == 'win32'",
-    "python_full_version == '3.14.*' and sys_platform == 'emscripten'",
-    "python_full_version == '3.14.*' and sys_platform != 'emscripten' and sys_platform != 'win32'",
+    "python_full_version >= '3.14' and sys_platform == 'win32'",
+    "python_full_version >= '3.14' and sys_platform == 'emscripten'",
+    "python_full_version >= '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32'",
     "python_full_version == '3.13.*' and sys_platform == 'win32'",
-    "python_full_version == '3.13.*' and sys_platform != 'emscripten' and sys_platform != 'win32'",
     "python_full_version < '3.13' and sys_platform == 'win32'",
+    "python_full_version == '3.13.*' and sys_platform != 'emscripten' and sys_platform != 'win32'",
     "python_full_version < '3.13' and sys_platform != 'emscripten' and sys_platform != 'win32'",
 ]
 dependencies = [

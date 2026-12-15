@@ -18,21 +18,21 @@ A molecule species concentrated at 1&nbsp;mM in the medium would thus contain a 
 ## Genomes
 
 The plots below show what genome and proteome compositions can be expected.
-They are derived from random genomes of 500 base pairs each.
+They are derived from random genomes of 1000 base pairs each.
 
 ![random genomes](./imgs/0-genomes.png)
 
-_**Proteome distributions** derived from random genomes of 500 base paris. Numbers and bold dashed lines represent medians. Light dashed lines represent 10 and 90 percentiles._
+_**Proteome distributions** derived from random genomes of 1000 base paris. Numbers and bold dashed lines represent medians. Light dashed lines represent 10 and 90 percentiles._
 
 ## Thermodynamics
 
 The simulation plays out at 293&nbsp;K (about 20&nbsp;°C).
 Given the defined [chemistry](./chemistry.md) the plots below show what catalyzed reactions can be expected from random proteomes.
-They are derived from cells with random genomes of 500 base pairs each.
+They are derived from cells with random genomes of 1000 base pairs each.
 
 ![reaction thermodynamics](./imgs/0-thermodynamics.png)
 
-_**Reaction thermodynamics** Reaction Gibbs-free energy (left) and stoichiometry (right) distributions of enzymes and transporters derived from random genomes of 500 base pairs. Numbers and bold dashed lines represent medians. Light dashed lines represent 10 and 90 percentiles._
+_**Reaction thermodynamics** Reaction Gibbs-free energy (left) and stoichiometry (right) distributions of enzymes and transporters derived from random genomes of 1000 base pairs. Numbers and bold dashed lines represent medians. Light dashed lines represent 10 and 90 percentiles._
 
 
 ## Selection

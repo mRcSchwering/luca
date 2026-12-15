@@ -59,7 +59,7 @@ class Monitor:
         self.exp_time: int = 0
 
     def log_summary(self, hparams: dict) -> None:
-        metrics = {"Other/Progress": 0.0}
+        metrics = {"Other/Progress": 0.0, "Cells/GrowthRate[1/h]": 0.0}
         flat_hparams = {
             k: ", ".join([str(dd) for dd in d]) if isinstance(d, (list, tuple)) else d
             for k, d in hparams.items()
@@ -187,7 +187,7 @@ class Manager:
         chem: ms.Chemistry,
         max_trials: int = 5,
         check_interval: int = 10,
-        checkpoint_interval: int = 1000,
+        checkpoint_interval: int = 500,
         max_steps: int = 100_000,
         monitor_kwargs: MonitorKwargs | None = None,
         stopper_kwargs: EarlyStopperKwargs | None = None,

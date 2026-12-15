@@ -82,8 +82,9 @@ def plot_mutations(
     records = []
     for fact in mutation_factors:
         mutator = ms.Mutator(
-            sub_rate=world.mutator.sub_rate * fact,
-            indel_rate=world.mutator.indel_rate * fact,
+            sub_rate=1e-7 * fact,
+            indel_rate=1e-8 * fact,
+            break_rate=1e-6 * fact,
         )
         orig_genomes = ms.StrArray.from_strings([ms.random_genome() for _ in range(n)])
         genomes = ms.StrArray.from_strings([d for d in orig_genomes])

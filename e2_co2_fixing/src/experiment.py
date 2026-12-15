@@ -108,17 +108,19 @@ class MutatorKwargs(TypedDict, total=False):
     factor: float
 
 
+# TODO: andere mutator patterns
+#       e.g. wenn GR niedrig, dann für ein paar generations höhere mutations
 class Mutator(StateMixin):
     """Increase default mutation supply within a progress range"""
 
-    def __init__(self, progress_range: tuple[float, float] = (0, 0), factor: float = 1) -> None:
+    def __init__(self, progress_range: tuple[float, float] = (0, 1), factor: float = 1) -> None:
         self.progress_range = progress_range
         self.mutator = ms.Mutator(
-            sub_rate=1e-5 * factor, indel_rate=1e-6 * factor, break_rate=1e-4 * factor
+            sub_rate=1e-7 * factor, indel_rate=1e-8 * factor, break_rate=1e-6 * factor
         )
 
     def __call__(self, exp: "Experiment", divided: torch.Tensor) -> None:
-        in_range = self.progress_range[0] < exp.progress <= self.progress_range[1]
+        in_range = self.progress_range[0] <= exp.progress <= self.progress_range[1]
         mutator = self.mutator if in_range else None
 
         mask = exp.world.idxzeros(exp.world.cells.c).to(torch.bool)
