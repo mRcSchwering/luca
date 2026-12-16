@@ -2,7 +2,7 @@ from argparse import ArgumentParser
 
 import magicsoup as ms
 
-from src.chemistry import chemistry, cofactors, cosubstrates, pathways, substrates
+from src.chemistry import _X, chemistry, cofactors, cosubstrates, pathways, substrates
 from src.config import DEVICE, RUNSDIR
 from src.experiment import Experiment
 from src.manager import Manager
@@ -45,7 +45,7 @@ def _batch_culture(
 
     # spawning cells
     if initstate in ["random"] + list(pathways):
-        print(f"\nSpawning {initstate} cells\n")
+        print(f"\nSpawning {initstate} cells")
         n_cells = int(0.5 * world.culture.map_size**2)
         rundir = get_rundir("0-train-batch")
 
@@ -77,7 +77,7 @@ def _batch_culture(
         hparams=hparams,
         chem=chemistry,
         max_steps=max_steps,
-        monitor_kwargs={"mols": substrates + cofactors},
+        monitor_kwargs={"mols": substrates + cofactors + cosubstrates + [_X]},
         stopper_kwargs={
             "max_age": max_cell_age,
             "max_time": max_time,
