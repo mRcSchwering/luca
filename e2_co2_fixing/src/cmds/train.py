@@ -2,7 +2,7 @@ from argparse import ArgumentParser
 
 import magicsoup as ms
 
-from src.chemistry import chemistry, cofactors, cosubstrates, pathways, substrates
+from src.chemistry import _CO, _CO2, chemistry, cofactors, cosubstrates, pathways, substrates
 from src.config import DEVICE, RUNSDIR
 from src.experiment import Experiment
 from src.manager import Manager
@@ -54,7 +54,7 @@ def _batch_culture(
         else:
             reacts = pathways[initstate]
             react_mols = {dd for d in reacts for dd in d.substrates + d.products}
-            trnsp_mols = set(cofactors + substrates + cosubstrates) & react_mols
+            trnsp_mols = (set(cofactors + substrates + cosubstrates) & react_mols) - {_CO2, _CO}
             trnsp_prots = [ms.ProteinSynthesizer(transported_molecules=[d]) for d in trnsp_mols]
             react_prots = [ms.ProteinSynthesizer(catalyzed_reactions=[d]) for d in reacts]
             synth = ms.GenomeSynthesizer(world=world, proteins=trnsp_prots + react_prots)
