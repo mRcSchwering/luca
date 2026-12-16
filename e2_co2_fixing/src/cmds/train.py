@@ -26,7 +26,7 @@ def _batch_culture(
         "initstate": initstate,
         "target-generation": target_generation,
         "mutator-factor": mutator_factor,
-        "max_cell_age": max_cell_age,
+        "max-cell-age": max_cell_age,
         "max-trial-time": max_time,
         "min-trial-confl": min_confl,
         "max-run-steps": max_steps,
@@ -47,7 +47,7 @@ def _batch_culture(
     if initstate in ["random"] + list(pathways):
         print(f"\nSpawning {initstate} cells")
         n_cells = int(0.5 * world.culture.map_size**2)
-        rundir = get_rundir("0-train-batch")
+        rundir = get_rundir(f"0-train-batch-{initstate}")
 
         if initstate == "random":
             genomes = [ms.random_genome() for _ in range(n_cells)]
@@ -66,7 +66,8 @@ def _batch_culture(
     # from state
     else:
         print(f"Loading {initstate}")
-        rundir = get_rundir("1-train-batch")
+        num, rest = initstate.split("-train-batch-", maxsplit=1)
+        rundir = get_rundir(f"{int(num) + 1}-train-batch-{rest.split('-')[0]}")
         statedir = get_statedir(initstate)
         exp.load_state(statedir=statedir, only_world=True)
 
