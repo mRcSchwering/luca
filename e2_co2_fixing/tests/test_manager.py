@@ -50,6 +50,9 @@ class _StubExperiment:
         self.progress = payload["progress"]
         self.passage = payload["passage"]
 
+    def mediawell(self, exp: Experiment) -> None:
+        pass
+
 
 @pytest.fixture
 def exp() -> Experiment:

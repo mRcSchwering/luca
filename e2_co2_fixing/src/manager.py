@@ -210,6 +210,7 @@ class Manager:
     def run(self, exp: Experiment) -> tuple[bool, str | None]:
         self.step = 0
         self.time = time.time()
+        exp.mediawell(exp)  # fresh medium
         self.monitor.log_scalars(exp=exp)
         self.checkpointer.save_state(exp=exp)
 

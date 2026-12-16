@@ -62,7 +62,6 @@ def _batch_culture(
 
         exp.mediawell(exp)
         exp.world.spawn_cells(genomes=genomes)
-        exp.mediawell(exp)
 
     # from state
     else:
