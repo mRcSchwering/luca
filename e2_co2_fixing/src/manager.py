@@ -16,9 +16,14 @@ from src.util.misc import write_hparams
 log = logging.getLogger(__name__)
 
 
+class CheckpointerKwargs(TypedDict, total=False):
+    interval: int
+
+
 class Checkpointer:
-    def __init__(self, rundir: Path) -> None:
+    def __init__(self, rundir: Path, interval: int = 500) -> None:
         self.rundir = rundir
+        self.interval = interval
 
     def save_state(self, exp: Experiment) -> None:
         statedir = self.rundir / f"t={exp.time}"
@@ -108,16 +113,6 @@ class Monitor:
 
         log.debug("Log Tensorboard scalars")
 
-    def revert_logs(self, exp: Experiment) -> None:
-        if self.writer.file_writer is None:
-            return
-
-        self.writer.flush()
-        purge_step = int(exp.time) + 1
-        self._emit_session_start(step=purge_step)
-        self.writer.flush()
-        log.debug("Revert Tensorboard logs to %s", purge_step)
-
     def close(self) -> None:
         self.writer.close()
         log.debug("Close Tensorboard logs")
@@ -130,7 +125,6 @@ class Monitor:
 
 
 class EarlyStopperKwargs(TypedDict, total=False):
-    max_passages: int
     max_age: float
     max_time: int
     min_confl: float
@@ -141,14 +135,12 @@ class EarlyStopperKwargs(TypedDict, total=False):
 class EarlyStopper:
     def __init__(
         self,
-        max_passages: int = 1_000,
         max_age: float = 1000.0,
         max_time: int = 100_000,
         min_confl: float = 0.05,
         min_growth_rate: float = 1.0,
         min_growth_rate_lag_time: int = 100_000,
     ) -> None:
-        self.max_passages = max_passages
         self.max_age = max_age
         self.max_time = max_time
         self.min_confl = min_confl
@@ -158,10 +150,6 @@ class EarlyStopper:
     def __call__(self, exp: Experiment) -> bool:
         if exp.time > self.max_time:
             log.info("Reached maximum time")
-            return True
-
-        if exp.passage > self.max_passages:
-            log.info("Reached maximum number of passages")
             return True
 
         if float(exp.world.cells.get_n_cells() / exp.world.culture.map_size**2) < self.min_confl:
@@ -185,27 +173,25 @@ class Manager:
         rundir: Path,
         hparams: dict,
         chem: ms.Chemistry,
-        max_trials: int = 5,
         check_interval: int = 10,
-        checkpoint_interval: int = 1000,
         max_steps: int = 100_000,
+        checkpointer_kwargs: CheckpointerKwargs | None = None,
         monitor_kwargs: MonitorKwargs | None = None,
         stopper_kwargs: EarlyStopperKwargs | None = None,
         checkpointer: Checkpointer | None = None,
         monitor: Monitor | None = None,
         stopper: Callable[["Experiment"], bool] | None = None,
     ) -> None:
-        self.trial = 0
         self.step = 0
         self.time = 0.0
         self.rundir = rundir
         self.hparams = hparams
-        self.max_trials = max_trials
         self.check_interval = check_interval
-        self.checkpoint_interval = checkpoint_interval
         self.max_steps = max_steps
         self.stopper = stopper or EarlyStopper(**(stopper_kwargs or {}))
-        self.checkpointer = checkpointer or Checkpointer(rundir=self.rundir)
+        self.checkpointer = checkpointer or Checkpointer(
+            rundir=self.rundir, **(checkpointer_kwargs or {})
+        )
         self.monitor = monitor or Monitor(chem=chem, rundir=self.rundir, **(monitor_kwargs or {}))
         self.rundir.mkdir(parents=True, exist_ok=True)
         write_hparams(rundir=self.rundir, data=hparams)
@@ -220,10 +206,9 @@ class Manager:
 
     def run(self, exp: Experiment) -> tuple[bool, str | None]:
         self.step = 0
-        self.trial = 0
         self.time = time.time()
         self.monitor.log_scalars(exp=exp)
-        self._checkpoint(exp=exp)
+        self.checkpointer.save_state(exp=exp)
 
         while exp.progress < 1.0:
             log.debug("Advance experiment time")
@@ -232,40 +217,15 @@ class Manager:
 
             if self.step % self.check_interval == 0:
                 self.monitor.log_scalars(exp=exp)
-                if self.stopper(exp) and not self._rollback(exp=exp):
-                    return False, "No states left to load"
+                if self.stopper(exp):
+                    return False, "Stopped early"
 
-            if self.step % self.checkpoint_interval == 0:
-                self._checkpoint(exp=exp)
+            if self.step % self.checkpointer.interval == 0:
+                self.checkpointer.save_state(exp=exp)
 
             if self.step >= self.max_steps:
-                return False, "Reach maximum number of steps"
+                return False, "Reached maximum number of steps"
 
-        self._checkpoint(exp=exp)
+        self.checkpointer.save_state(exp=exp)
         log.info("Run complete")
         return True, None
-
-    def _checkpoint(self, exp: Experiment) -> None:
-        states = self.checkpointer.get_sorted_states()
-        latest_time = int(states[-1].removeprefix("t=")) if states else None
-        self.checkpointer.save_state(exp=exp)
-        if latest_time is None or exp.time > latest_time:
-            self.trial = 0
-
-    def _rollback(self, exp: Experiment) -> bool:
-        log.info("Rolling back trial")
-        states = self.checkpointer.get_sorted_states()
-
-        self.trial += 1
-        if self.trial >= self.max_trials:
-            if len(states) > 1:
-                log.info("Reached %s trials. Deleting previous checkpoint", self.trial)
-                self.checkpointer.rm_last_state()
-                self.trial = 0
-                states.pop()
-            else:
-                return False
-
-        self.checkpointer.load_state(exp=exp, state=states[-1])
-        self.monitor.revert_logs(exp=exp)
-        return True

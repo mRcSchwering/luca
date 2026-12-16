@@ -18,7 +18,7 @@ from torch.utils.tensorboard.writer import Event, SessionLog
 from src.chemistry import chemistry
 from src.config import DEVICE
 from src.experiment import Experiment
-from src.manager import Checkpointer, EarlyStopper, Manager, Monitor
+from src.manager import Checkpointer, EarlyStopper, Manager
 
 
 class _StubExperiment:
@@ -57,22 +57,20 @@ def exp() -> Experiment:
 
 
 @pytest.mark.parametrize(
-    "psg, time, age, confl, growth_rate, min_growth_rate, min_growth_rate_lag_time, stop",
+    "time, age, confl, growth_rate, min_growth_rate, min_growth_rate_lag_time, stop",
     [
-        (10, 10, 10, 0.2, 0.0, 1e6, 10_000, False),  # don't stop
-        (10, 10, 10, 0.0, 0.2, 1e6, 10_000, True),  # low confluence
-        (11, 10, 10, 0.2, 0.2, 1e6, 10_000, True),  # high passage
-        (10, 20_001, 10, 0.2, 0.2, 1e6, 10_000, True),  # high time
-        (10, 10, 11, 0.2, 0.2, 1e6, 10_000, True),  # high age
-        (10, 9_999, 10, 0.2, 0.2, 0.5, 10_000, False),  # before growth check
-        (10, 10_000, 10, 0.2, 0.2, 0.5, 10_000, True),  # below growth rate
-        (10, 10_000, 10, 0.2, 0.5, 0.5, 10_000, True),  # growth rate must exceed
-        (10, 10_000, 10, 0.2, 0.6, 0.5, 10_000, False),  # above growth rate
+        (10, 10, 0.2, 0.0, 1e6, 10_000, False),  # don't stop
+        (10, 10, 0.0, 0.2, 1e6, 10_000, True),  # low confluence
+        (20_001, 10, 0.2, 0.2, 1e6, 10_000, True),  # high time
+        (10, 11, 0.2, 0.2, 1e6, 10_000, True),  # high age
+        (9_999, 10, 0.2, 0.2, 0.5, 10_000, False),  # before growth check
+        (10_000, 10, 0.2, 0.2, 0.5, 10_000, True),  # below growth rate
+        (10_000, 10, 0.2, 0.5, 0.5, 10_000, True),  # growth rate must exceed
+        (10_000, 10, 0.2, 0.6, 0.5, 10_000, False),  # above growth rate
     ],
 )
 def test_early_stopping(
     exp: Experiment,
-    psg: int,
     time: int,
     age: float,
     confl: float,
@@ -82,7 +80,6 @@ def test_early_stopping(
     stop: bool,
 ) -> None:
     stopper = EarlyStopper(
-        max_passages=10,
         max_time=20_000,
         max_age=10,
         min_confl=0.1,
@@ -98,9 +95,8 @@ def test_early_stopping(
     # setup cell age
     exp.world.cells.ages[:] = age
 
-    # setup time and passage
+    # setup time
     exp.time = time
-    exp.passage = psg
     exp.growth_rate = growth_rate
 
     # test
@@ -153,33 +149,6 @@ def _read_session_start_steps(logdir: Path) -> list[int]:
     return steps
 
 
-def test_monitor_logs_reverts_multiple_times(tmp_path: Path, exp: Experiment) -> None:
-    monitor = Monitor(chem=chemistry, rundir=tmp_path)
-    monitor.log_summary(hparams={"lr": 0.1, "tags": ["a", "b"]})
-
-    for step in [0, 200, 400, 600]:
-        exp.time = step
-        monitor.log_scalars(exp=exp)
-
-    exp.time = 200
-    monitor.revert_logs(exp=exp)
-    assert _read_session_start_steps(tmp_path) == [0, 201]
-    assert _read_steps(tmp_path, "Other/Progress") == ([0, 200], [0, 200])
-
-    for step in [300, 500]:
-        exp.time = step
-        monitor.log_scalars(exp=exp)
-    monitor.writer.flush()
-    assert _read_steps(tmp_path, "Other/Progress") == ([0, 200, 300, 500], [0, 200, 300, 500])
-
-    exp.time = 0
-    monitor.revert_logs(exp=exp)
-    assert _read_session_start_steps(tmp_path) == [0, 201, 1]
-    assert _read_steps(tmp_path, "Other/Progress") == ([0], [0])
-
-    monitor.close()
-
-
 def test_manager_run_completes(tmp_path: Path) -> None:
     world = ms.World(chemistry=chemistry, culture_kwargs={"map_size": 5}, device=DEVICE)
     stub = _StubExperiment(world=world, time_step=7, finish_at=6)
@@ -190,7 +159,7 @@ def test_manager_run_completes(tmp_path: Path) -> None:
         hparams={"lr": 0.1},
         chem=chemistry,
         check_interval=2,
-        checkpoint_interval=4,
+        checkpointer_kwargs={"interval": 4},
         monitor_kwargs={"mols": chemistry.molecules[:1]},
         stopper_kwargs={"min_confl": -1},
     ) as mngr:
@@ -212,78 +181,6 @@ def test_manager_run_completes(tmp_path: Path) -> None:
     )
 
 
-def test_manager_run_rolls_back_then_completes(tmp_path: Path) -> None:
-    # Scenario: first trial stalls (no progress for >max_time steps); manager rolls back
-    # to the initial t=0 checkpoint, resets the stopper, and the second trial completes.
-    # time_step=7 and max_time=10 fails after 2 steps, rolls back, then we complete
-    world = ms.World(chemistry=chemistry, culture_kwargs={"map_size": 5}, device=DEVICE)
-    stub = _StubExperiment(world=world, time_step=7, finish_at=3)
-    exp = cast(Experiment, stub)
-
-    with Manager(
-        rundir=tmp_path,
-        hparams={"lr": 0.1},
-        chem=chemistry,
-        max_trials=3,
-        check_interval=1,
-        checkpoint_interval=100,
-        stopper_kwargs={"max_time": 10, "min_confl": -1},
-    ) as mngr:
-        ok, err = mngr.run(exp=exp)
-
-    assert (ok, err) == (True, None)
-    # advance_calls > 1: first trial had at least 1 call, rollback happened, second trial ran.
-    assert stub.advance_calls > 1
-    # After rollback, logs were purged to t=0; second trial logged t=10 with progress=1.0.
-    steps_logged = _read_steps(tmp_path, "Other/Progress")[0]
-    assert 0 in steps_logged
-    assert 7 in steps_logged
-
-
-def test_manager_retry_count_survives_checkpoint_overwrite(tmp_path: Path) -> None:
-    world = ms.World(chemistry=chemistry, culture_kwargs={"map_size": 5}, device=DEVICE)
-    stub = _StubExperiment(world=world, time_step=1)
-    exp = cast(Experiment, stub)
-    checkpointer = Checkpointer(rundir=tmp_path)
-    exp.time = 1
-    checkpointer.save_state(exp=exp)
-    exp.time = 0
-
-    with Manager(
-        rundir=tmp_path,
-        hparams={"lr": 0.1},
-        chem=chemistry,
-        max_trials=3,
-        check_interval=1,
-        checkpoint_interval=2,
-        max_steps=5,
-        checkpointer=checkpointer,
-        stopper=lambda e: e.time >= 2,
-    ) as mngr:
-        ok, err = mngr.run(exp=exp)
-
-    assert (ok, err) == (False, "Reach maximum number of steps")
-    assert stub.advance_calls == 5
-    assert checkpointer.get_sorted_states() == ["t=0"]
-
-
-def test_manager_resets_retry_count_only_when_checkpoint_advances(
-    tmp_path: Path, exp: Experiment
-) -> None:
-    with Manager(rundir=tmp_path, hparams={}, chem=chemistry) as mngr:
-        mngr.trial = 1
-        mngr._checkpoint(exp=exp)
-        assert mngr.trial == 0
-
-        mngr.trial = 2
-        mngr._checkpoint(exp=exp)
-        assert mngr.trial == 2
-
-        exp.time = 10
-        mngr._checkpoint(exp=exp)
-        assert mngr.trial == 0
-
-
 def test_manager_run_fails(tmp_path: Path) -> None:
     world = ms.World(chemistry=chemistry, culture_kwargs={"map_size": 5}, device=DEVICE)
     stub = _StubExperiment(world=world, time_step=7, finish_at=3)
@@ -293,14 +190,13 @@ def test_manager_run_fails(tmp_path: Path) -> None:
         rundir=tmp_path,
         hparams={"lr": 0.1},
         chem=chemistry,
-        max_trials=2,
         check_interval=1,
-        checkpoint_interval=10,
+        checkpointer_kwargs={"interval": 10},
         stopper_kwargs={"max_time": 1},
     ) as mngr:
         ok, err = mngr.run(exp=exp)
 
     assert ok is False
-    assert err == "No states left to load"
+    assert err == "Stopped early"
     assert (tmp_path / "t=0").exists()
-    assert stub.advance_calls == 2
+    assert stub.advance_calls == 1
