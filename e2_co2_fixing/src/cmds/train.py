@@ -2,7 +2,7 @@ from argparse import ArgumentParser
 
 import magicsoup as ms
 
-from src.chemistry import _ATP, chemistry, cofactors, cosubstrates, pathways, substrates
+from src.chemistry import chemistry, cofactors, cosubstrates, pathways, substrates
 from src.config import DEVICE, RUNSDIR
 from src.experiment import Experiment
 from src.manager import Manager
@@ -45,24 +45,23 @@ def _batch_culture(
 
     # spawning cells
     if initstate in ["random"] + list(pathways):
-        print(f"Spawning {initstate} cells")
+        print(f"\nSpawning {initstate} cells\n")
+        n_cells = int(0.5 * world.culture.map_size**2)
         rundir = get_rundir("0-train-batch")
-        prots = []
 
         if initstate == "random":
-            prots.append(ms.ProteinSynthesizer(transported_molecules=[_ATP]))
+            genomes = [ms.random_genome() for _ in range(n_cells)]
         else:
             reacts = pathways[initstate]
-            prots.extend([ms.ProteinSynthesizer(catalyzed_reactions=[d]) for d in reacts])
             react_mols = {dd for d in reacts for dd in d.substrates + d.products}
             trnsp_mols = set(cofactors + substrates + cosubstrates) & react_mols
-            prots.extend([ms.ProteinSynthesizer(transported_molecules=[d]) for d in trnsp_mols])
-
-        synth = ms.GenomeSynthesizer(world=world, proteins=prots, target_size=1000)
+            trnsp_prots = [ms.ProteinSynthesizer(transported_molecules=[d]) for d in trnsp_mols]
+            react_prots = [ms.ProteinSynthesizer(catalyzed_reactions=[d]) for d in reacts]
+            synth = ms.GenomeSynthesizer(world=world, proteins=trnsp_prots + react_prots)
+            genomes = [synth.generate() for _ in range(n_cells)]
 
         exp.mediawell(exp)
-        n_cells = int(0.5 * world.culture.map_size**2)
-        exp.world.spawn_cells(genomes=[synth.generate() for _ in range(n_cells)])
+        exp.world.spawn_cells(genomes=genomes)
         exp.mediawell(exp)
 
     # from state
