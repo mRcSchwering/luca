@@ -187,7 +187,7 @@ class Manager:
         chem: ms.Chemistry,
         max_trials: int = 5,
         check_interval: int = 10,
-        checkpoint_interval: int = 500,
+        checkpoint_interval: int = 1000,
         max_steps: int = 100_000,
         monitor_kwargs: MonitorKwargs | None = None,
         stopper_kwargs: EarlyStopperKwargs | None = None,
