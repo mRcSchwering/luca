@@ -2,7 +2,7 @@ from argparse import ArgumentParser
 
 import magicsoup as ms
 
-from src.chemistry import _X, chemistry, cofactors, cosubstrates, pathways, substrates
+from src.chemistry import chemistry, cofactors, cosubstrates, pathways, substrates
 from src.config import DEVICE, RUNSDIR
 from src.experiment import Experiment
 from src.manager import Manager
@@ -76,7 +76,7 @@ def _batch_culture(
         hparams=hparams,
         chem=chemistry,
         max_steps=max_steps,
-        monitor_kwargs={"mols": substrates + cofactors + cosubstrates + [_X]},
+        monitor_kwargs={"mols": chemistry.molecules},
         stopper_kwargs={
             "max_age": max_cell_age,
             "max_time": max_time,
