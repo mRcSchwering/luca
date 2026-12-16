@@ -36,7 +36,7 @@ def _batch_culture(
     exp = Experiment(
         world=world,
         progressor_kwargs={"target_gen": target_generation},
-        mutator_kwargs={"factor": mutator_factor, "progress_range": (0.0, 1.0)},
+        mutator_kwargs={"factor": mutator_factor},
         mediawell_kwargs={
             "subs": [d.name for d in substrates],
             "cofs": [d.name for d in cofactors],

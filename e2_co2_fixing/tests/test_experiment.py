@@ -128,7 +128,7 @@ def test_c_replicator() -> None:
 
 
 def test_mutator(exp: Experiment, monkeypatch: pytest.MonkeyPatch) -> None:
-    mutator = Mutator(progress_range=(0.2, 0.8), factor=10)
+    mutator = Mutator(factor=10)
     calls: list[ms.Mutator] = []
 
     def record_mutation(mask: torch.Tensor, mutator: ms.Mutator | None = None) -> None:
@@ -142,11 +142,15 @@ def test_mutator(exp: Experiment, monkeypatch: pytest.MonkeyPatch) -> None:
         mutator(exp, divided)
 
     baseline = exp.world.mutator
-    assert calls[0] is baseline
+    assert calls[0].sub_rate == pytest.approx(baseline.sub_rate * 10)
+    assert calls[0].indel_rate == pytest.approx(baseline.indel_rate * 10)
+    assert calls[0].break_rate == pytest.approx(baseline.break_rate * 10)
     assert calls[1].sub_rate == pytest.approx(baseline.sub_rate * 10)
     assert calls[1].indel_rate == pytest.approx(baseline.indel_rate * 10)
     assert calls[1].break_rate == pytest.approx(baseline.break_rate * 10)
-    assert calls[2] is baseline
+    assert calls[2].sub_rate == pytest.approx(baseline.sub_rate * 10)
+    assert calls[2].indel_rate == pytest.approx(baseline.indel_rate * 10)
+    assert calls[2].break_rate == pytest.approx(baseline.break_rate * 10)
 
 
 def test_passager(monkeypatch: pytest.MonkeyPatch) -> None:
