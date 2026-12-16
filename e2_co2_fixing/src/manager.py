@@ -160,7 +160,10 @@ class EarlyStopper:
             log.info("Reached maximum cell age")
             return True
 
-        if exp.time >= self.min_growth_rate_lag_time and not exp.growth_rate > self.min_growth_rate:
+        if (
+            exp.time >= self.min_growth_rate_lag_time
+            and not exp.growth_rate_ses > self.min_growth_rate
+        ):
             log.info("Growth rate did not exceed minimum after lag phase")
             return True
 

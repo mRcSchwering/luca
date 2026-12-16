@@ -27,6 +27,7 @@ class _StubExperiment:
         self.progress = 0.0
         self.passage = 0
         self.growth_rate = 0.0
+        self.growth_rate_ses = 0.0
         self.time_step = time_step
         self.world = world
         self.advance_calls = 0
@@ -92,12 +93,10 @@ def test_early_stopping(
     genomes = [ms.random_genome(100) for _ in range(n_cells)]
     exp.world.spawn_cells(genomes=genomes)
 
-    # setup cell age
+    # setup others
     exp.world.cells.ages[:] = age
-
-    # setup time
     exp.time = time
-    exp.growth_rate = growth_rate
+    exp.growth_rate_ses = growth_rate
 
     # test
     assert stopper(exp) is stop

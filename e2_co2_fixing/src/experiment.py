@@ -7,6 +7,7 @@ import magicsoup as ms
 import torch
 
 from src.chemistry import cofactors, cosubstrates, molecules, products, substrates
+from src.util.misc import get_ses
 from src.util.mixins import StateMixin
 
 _energy_mols = ["ATP", "NADPH"]
@@ -285,6 +286,7 @@ class Experiment(StateMixin):
         self.check_interval = check_interval
         self.progress = 0.0
         self.growth_rate = 0.0  # per hour
+        self.growth_rate_ses = 0.0  # simple exponential smoothed
         self.passage = 0
         self.time_step = time_step
         self.world = world
@@ -316,6 +318,7 @@ class Experiment(StateMixin):
         if self.time - self.last_check_time >= self.check_interval:
             self.last_check_time = self.time
             self.growth_rate = self.grupdater(self)
+            self.growth_rate_ses = get_ses(self.growth_rate_ses, self.growth_rate)
             self.progress = self.progressor(self)
             if self.passager(self):
                 self.passage += 1
