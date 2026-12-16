@@ -240,6 +240,50 @@ def test_manager_run_rolls_back_then_completes(tmp_path: Path) -> None:
     assert 7 in steps_logged
 
 
+def test_manager_retry_count_survives_checkpoint_overwrite(tmp_path: Path) -> None:
+    world = ms.World(chemistry=chemistry, culture_kwargs={"map_size": 5}, device=DEVICE)
+    stub = _StubExperiment(world=world, time_step=1)
+    exp = cast(Experiment, stub)
+    checkpointer = Checkpointer(rundir=tmp_path)
+    exp.time = 1
+    checkpointer.save_state(exp=exp)
+    exp.time = 0
+
+    with Manager(
+        rundir=tmp_path,
+        hparams={"lr": 0.1},
+        chem=chemistry,
+        max_trials=3,
+        check_interval=1,
+        checkpoint_interval=2,
+        max_steps=5,
+        checkpointer=checkpointer,
+        stopper=lambda e: e.time >= 2,
+    ) as mngr:
+        ok, err = mngr.run(exp=exp)
+
+    assert (ok, err) == (False, "Reach maximum number of steps")
+    assert stub.advance_calls == 5
+    assert checkpointer.get_sorted_states() == ["t=0"]
+
+
+def test_manager_resets_retry_count_only_when_checkpoint_advances(
+    tmp_path: Path, exp: Experiment
+) -> None:
+    with Manager(rundir=tmp_path, hparams={}, chem=chemistry) as mngr:
+        mngr.trial = 1
+        mngr._checkpoint(exp=exp)
+        assert mngr.trial == 0
+
+        mngr.trial = 2
+        mngr._checkpoint(exp=exp)
+        assert mngr.trial == 2
+
+        exp.time = 10
+        mngr._checkpoint(exp=exp)
+        assert mngr.trial == 0
+
+
 def test_manager_run_fails(tmp_path: Path) -> None:
     world = ms.World(chemistry=chemistry, culture_kwargs={"map_size": 5}, device=DEVICE)
     stub = _StubExperiment(world=world, time_step=7, finish_at=3)

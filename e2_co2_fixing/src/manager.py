@@ -246,8 +246,11 @@ class Manager:
         return True, None
 
     def _checkpoint(self, exp: Experiment) -> None:
+        states = self.checkpointer.get_sorted_states()
+        latest_time = int(states[-1].removeprefix("t=")) if states else None
         self.checkpointer.save_state(exp=exp)
-        self.trial = 0
+        if latest_time is None or exp.time > latest_time:
+            self.trial = 0
 
     def _rollback(self, exp: Experiment) -> bool:
         log.info("Rolling back trial")
