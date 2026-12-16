@@ -6,9 +6,10 @@ from src.chemistry import _ATP, chemistry, cofactors, cosubstrates, pathways, su
 from src.config import DEVICE, RUNSDIR
 from src.experiment import Experiment
 from src.manager import Manager
-from src.util.misc import get_rundir, get_statedir
+from src.util.misc import get_rundir, get_statedir, repeat
 
 
+@repeat
 def _batch_culture(
     initstate: str,
     target_generation: int,
@@ -114,4 +115,5 @@ def register(parser: ArgumentParser) -> None:
     batch_parser.add_argument("--max-run-steps", type=int, default=1_000_000)
     batch_parser.add_argument("--min-growth-rate", type=float, default=1.0)
     batch_parser.add_argument("--min-growth-rate-lag-time", type=int, default=10_000)
+    batch_parser.add_argument("--n-repetitions", type=int, default=1)
     batch_parser.set_defaults(func=_batch_culture)

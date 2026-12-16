@@ -1,6 +1,9 @@
 import datetime as dt
 import json
 import math
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
+from functools import wraps
 from pathlib import Path
 
 from src.config import RUNSDIR
@@ -85,3 +88,24 @@ def ani_from_jaccard(jacc: float, kmer: int = 21) -> float:
         return 0.0  # no shared k-mers
     d = -math.log(2 * jacc / (1 + jacc)) / kmer  # Mash distance
     return 1 - d
+
+
+@contextmanager
+def _repetitions(n_repetitions: int) -> Generator[range, None, None]:
+    if n_repetitions < 1:
+        raise ValueError("n_repetitions must be greater than zero")
+    yield range(n_repetitions)
+
+
+def repeat(func: Callable[..., None]) -> Callable[..., None]:
+    """
+    Decorate CLI command function so that it can be run `n_repetitions` times.
+    """
+
+    @wraps(func)
+    def wrapper(*args: object, n_repetitions: int = 1, **kwargs: object) -> None:
+        with _repetitions(n_repetitions) as repetition_indices:
+            for _ in repetition_indices:
+                func(*args, **kwargs)
+
+    return wrapper
