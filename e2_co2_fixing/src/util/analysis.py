@@ -1,74 +1,88 @@
+import math
 import multiprocessing as mp
-import re
-from collections import Counter
-from itertools import product
+from collections.abc import Callable
 
-import edlib  # type: ignore
-import magicsoup as ms
 import numpy as np
-from sklearn.cluster import DBSCAN
+from magicsoup.biology import Cell
 
 
-def most_common_genome_cells(world: ms.World) -> list[int]:
-    """Get most cells indices with most common genome"""
-    idxs: np.ndarray = world.cells.get_cell_idxs().numpy()
-    genomes = world.cells.genomes[idxs].tolist()
-
-    genome_cntr = Counter(genomes)
-    genome = genome_cntr.most_common(1)[0][0]
-    return [i for i, d in enumerate(genomes) if d == genome]
+def revcompl(seq: str) -> str:
+    """Get reverse complement of DNA string"""
+    return seq.translate(str.maketrans("ACGT", "TGCA"))[::-1]
 
 
-def medioid(D: np.ndarray) -> int:
-    """Get medioid from a distance matrix"""
-    return int(D.sum(axis=1).argmin())
+# TODO: Jaccard can be done on arbitrary sets
+#       => could have set of proteins (e.g. str(protein))
 
 
-def seq_ident(seq1: str, seq2: str) -> float:
-    """Calculate sequence identity"""
-    if seq1 == seq2:
-        return 1.0
-    if not seq1 and not seq2:
-        return 1.0
-    if not seq1 or not seq2:
-        return 0.0
+# TODO: test
+def get_cdss(cell: Cell) -> list[str]:
+    """Get coding regions as DNA sequence of all translated domains concatenated"""
+    n = len(cell.genome)
+    seqs = []
 
-    result = edlib.align(seq1, seq2, mode="NW", task="path")
-    cigar = result["cigar"]
+    for prot in cell.proteome:
+        if prot.is_53:
+            cds_start = prot.cds_start
+            for dom in prot.domains:
+                dom_start = cds_start + dom.start
+                dom_end = cds_start + dom.end
+                seqs.append(cell.genome[dom_start : min(dom_end, n)])
+                if dom_end > n:
+                    seqs.append(cell.genome[0 : dom_end % n])
 
-    matches = 0
-    columns = 0
-    for length, op in re.findall(r"(\d+)([=XID])", cigar):
-        length = int(length)
-        columns += length
-        if op == "=":
-            matches += length
+    for prot in cell.proteome:
+        if not prot.is_53:
+            cds_start = n - prot.cds_start
+            for dom in prot.domains:
+                dom_start = cds_start - dom.start
+                dom_end = cds_start - dom.end
+                seqs.append(revcompl(cell.genome[max(dom_start, 0) : max(dom_end, 0)]))
+                if dom_start < 0:
+                    seqs.append(revcompl(cell.genome[n + dom_start : n + dom_end]))
+                elif dom_end < 0:
+                    seqs.append(revcompl(cell.genome[n : n + dom_end]))
 
-    return matches / columns if columns else 1.0
-
-
-def reledit_dist(seq1: str, seq2: str) -> float:
-    """Get relative NW edit distance"""
-    if seq1 == seq2:
-        return 0.0
-    if not seq1 and not seq2:
-        return 0.0
-    if not seq1 or not seq2:
-        return 1.0
-
-    d = edlib.align(seq1, seq2, mode="NW")["editDistance"]
-    n = min(len(seq1), len(seq2))
-    return float("nan") if n == 0 else d / n
+    return seqs
 
 
-def reledit_dist_matrix(seqs: list[str]) -> np.ndarray:
-    """Get relative NW edit distance matrix"""
-    n = len(seqs)
+def kmers(seq: str, k: int = 9) -> set[str]:
+    """Get set of all k-mers in sequence (k=9 is good for 1000 bp)"""
+    seq = seq.upper()
+    return {seq[i : i + k] for i in range(len(seq) - k + 1)}
+
+
+def jaccard[T](a: set[T], b: set[T]) -> float:
+    """Get jaccard similarity from 2 sets of elements"""
+    return len(a & b) / len(a | b)
+
+
+def seqjaccard(seqa: str, seqb: str, kmer: int = 21) -> float:
+    """Get Jaccard similarity from 2 sequences"""
+    a = kmers(seqa, k=kmer)
+    b = kmers(seqb, k=kmer)
+    return jaccard(a, b)
+
+
+def ani_from_jaccard(jacc: float, kmer: int = 21) -> float:
+    """
+    Get Average Nucleotide Identity (ANI)
+    from Jaccard similarity using Mash equation.
+    """
+    if jacc <= 0:
+        return 0.0  # no shared k-mers
+    d = -math.log(2 * jacc / (1 + jacc)) / kmer  # Mash distance
+    return 1 - d
+
+
+def simmatrix[T](eles: list[T], fun: Callable[[T, T], float]) -> np.ndarray:
+    """similarity matrix for list of elements"""
+    n = len(eles)
     idxpairs = [(i, j) for i in range(n) for j in range(i, n)]
-    seqpairs = [(seqs[i], seqs[j]) for i, j in idxpairs]
+    seqpairs = [(eles[i], eles[j]) for i, j in idxpairs]
 
     with mp.Pool() as pool:
-        dists = pool.starmap(reledit_dist, seqpairs)
+        dists = pool.starmap(fun, seqpairs)
 
     out = np.zeros((n, n))
     for (i, j), d in zip(idxpairs, dists):
@@ -78,25 +92,12 @@ def reledit_dist_matrix(seqs: list[str]) -> np.ndarray:
     return out
 
 
-# TODO: this seems off
-def dbscan_cells(D: np.ndarray, n_clsts=10, max_d=1.0) -> dict[str, list[int]]:
-    """Cluster cells using DBSCAN to get best coverage from top n clusters"""
-    D[np.isnan(D)] = max_d
-    eps = [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8]
-    min_samples = [10, 20, 30, 40, 50]
-    results = []
-    for e, m in product(eps, min_samples):
-        model = DBSCAN(eps=e, min_samples=m, metric="precomputed")
-        labels = model.fit(D).labels_
-        top_clsts = Counter(labels[labels != -1]).most_common(n_clsts)
-        if len(top_clsts) > 0:
-            n = sum(d[1] for d in top_clsts)
-            results.append((n, e, m))
-    if len(results) == 1:
-        raise ValueError("Not a single cluster found")
-    _, e, m = sorted(results)[-1]
-    model = DBSCAN(eps=e, min_samples=m, metric="euclidean")
-    labels = model.fit(D).labels_
-    labcnts = Counter([d for d in labels if d >= 0]).most_common(n_clsts)
-    clsts = {k: [i for i, d in enumerate(labels) if d == k] for k, _ in labcnts}
-    return {f"c{k}": d for k, d in clsts.items()}
+def medioid(M: np.ndarray, minimize: bool = True) -> int:
+    """Get medioid from a distance or similarity matrix"""
+    M = M.sum(axis=1)
+    return int(M.argmin() if minimize else M.argmax())
+
+
+# genome size, proteome size, age
+
+# molecule distros für verschiedene cell ages binned

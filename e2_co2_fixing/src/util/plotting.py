@@ -1,10 +1,6 @@
-import math
-import multiprocessing as mp
 from pathlib import Path
 
-import edlib  # type: ignore
 import magicsoup as ms
-import matplotlib as mpl
 import matplotlib.patheffects as path_effects
 import numpy as np
 import pandas as pd
@@ -13,27 +9,15 @@ from mizani.formatters import percent_format
 from plotnine import *  # pylint: disable=W0614,W0401
 
 from src.config import DEVICE
-from src.experiment import CReplicator, EnergyKiller, EnergyTaxer, XReplicator
-from src.util.misc import ani_from_jaccard, jaccard
+from src.util.analysis import ani_from_jaccard, seqjaccard
 
-_NA_COL = "#595959"
 _PE_WHITE_OUTLINE = [
     path_effects.Stroke(linewidth=3, foreground="white"),
     path_effects.Normal(),
 ]
 
 
-def tabcolors(vals: list[str], dark=True, NA="other") -> dict[str, str]:
-    s = 0 if dark else 1
-    colormap = mpl.colormaps["tab20"]
-    vals = list(dict.fromkeys(vals))
-    cols = {}
-    for i, d in enumerate(vals):
-        cols[d] = mpl.colors.rgb2hex(colormap(i * 2 + s))
-    cols[NA] = _NA_COL
-    return cols
-
-
+# TODO: use hists
 def plot_genome_sizes(runsdir: Path) -> tuple[ggplot, str]:
     world = ms.World.from_file(rundir=runsdir, device=DEVICE)
     n_cells = world.culture.N2
@@ -112,7 +96,7 @@ def plot_mutations(
             if gen_i % nth == 0:
                 seqs_a = genomes.tolist()
                 seqs_b = orig_genomes.tolist()
-                jaccs = [jaccard(a, b) for a, b in zip(seqs_a, seqs_b) if a != b]
+                jaccs = [seqjaccard(a, b) for a, b in zip(seqs_a, seqs_b) if a != b]
                 anis = [ani_from_jaccard(d) for d in jaccs]
                 n_mut = len(anis)
                 records.append(
@@ -140,6 +124,7 @@ def plot_mutations(
     ), "0-mutations.png"
 
 
+# TODO: use hists
 def plot_thermodynamics(runsdir: Path) -> tuple[ggplot, str]:
     world = ms.World.from_file(rundir=runsdir, device=DEVICE)
     N2 = world.culture.N2
@@ -187,97 +172,34 @@ def plot_thermodynamics(runsdir: Path) -> tuple[ggplot, str]:
     ), "0-thermodynamics.png"
 
 
-def _ekill(x: float) -> float:
-    return float(x <= EnergyKiller.e_min)
-
-
-def _xrep(x: float) -> float:
-    return float(x >= XReplicator.x_cost)
-
-
-def _ptax(x: float) -> float:
-    return x * EnergyTaxer.per_prot_cost
-
-
-def _crep(x: float) -> float:
-    return CReplicator.p_max * x / (x + CReplicator.k_m)
-
-
-def plot_selection(runsdir: Path) -> tuple[ggplot, str]:
-    prots = [
-        {"t": "line", "p": "ATP tax [mM]", "v": "proteins", "x": x, "y": _ptax(x)}
-        for x in range(1000)
-    ]
-    kills = [
-        {"t": "step", "p": "p(death)", "v": "energy [mM]", "x": x / 100, "y": _ekill(x / 100)}
-        for x in range(100)
-    ]
-    xreps = [
-        {"t": "step", "p": "p(replication)", "v": "X [mM]", "x": x / 10, "y": _xrep(x / 10)}
-        for x in range(1000)
-    ]
-    sreps = [
-        {"t": "line", "p": "p(replication)", "v": "carbon [mM]", "x": x / 10, "y": _crep(x / 10)}
-        for x in range(1000)
-    ]
-
-    df = pd.DataFrame.from_records(kills + xreps + sreps + prots)
-    df["p"] = pd.Categorical(df["p"], categories=["ATP tax [mM]", "p(death)", "p(replication)"])
-    df["v"] = pd.Categorical(
-        df["v"], categories=["proteins", "energy [mM]", "X [mM]", "carbon [mM]"]
-    )
-
-    return (
-        ggplot(df, aes(x="x", y="y", color="v"))
-        + geom_line(data=df[df["t"] == "line"])
-        + geom_step(data=df[df["t"] == "step"])
-        + facet_wrap("p", scales="free", ncol=3)
-        + labs(color="dependency")
-        + theme(figure_size=(8, 2), axis_title=element_blank()),
-        "0-selection.png",
-    )
-
-
-def _genome_dist(a: str, b: str) -> tuple[tuple[str, str], float]:
-    d = edlib.align(a, b, mode="NW")["editDistance"]
-    return ((a, b), d / min(len(a), len(b)))
-
-
-def _genome_dists(seqs: list[str]) -> np.ndarray:
-    n = len(seqs)
-    idxpairs = [(i, j) for i in range(n) for j in range(i, n)]
-    seqpairs = [(seqs[i], seqs[j]) for i, j in idxpairs]
-
-    with mp.Pool() as pool:
-        res = pool.starmap(_genome_dist, seqpairs)
-
-    pair_2_dist = {}
-    for pair, dist in res:
-        pair_2_dist[pair] = dist
-
-    out = np.zeros((n, n))
-    for i, j in idxpairs:
-        d = pair_2_dist[(seqs[i], seqs[j])]
-        out[i, j] = d
-        out[j, i] = d
-
-    return out
-
-
-def plot_genome_distributions(
-    genomes: list[str], proteins: list[int], dists: list[float]
+def mathfuns(
+    data: dict[str, dict[str, list[tuple[float, float]]]], collab: str, ncol=3, figsize=(8, 2)
 ) -> ggplot:
-    records: list[dict] = []
-    records.extend([{"n": len(d), "v": "genome size"} for d in genomes])
-    records.extend([{"n": d, "v": "proteome size"} for d in proteins])
-    records.extend([{"n": d, "v": "genomic distances"} for d in dists])
+    cols = []
+    records = []
+    for wrap, value in data.items():
+        for col, xys in value.items():
+            cols.append(col)
+            for x, y in xys:
+                records.append({"x": x, "y": y, "c": col, "w": wrap})
 
     df = pd.DataFrame.from_records(records)
-    df["v"] = pd.Categorical(
-        df["v"],
-        categories=["genome size", "proteome size", "genomic distances"],
-        ordered=True,
+    df["w"] = pd.Categorical(df["w"], categories=list(data))
+    df["c"] = pd.Categorical(df["c"], categories=cols)
+
+    return (
+        ggplot(df)
+        + geom_line(aes(x="x", y="y", color="c"))
+        + facet_wrap("w", scales="free", ncol=ncol)
+        + labs(color=collab)
+        + theme(figure_size=figsize, axis_title=element_blank())
     )
+
+
+def hists(data: dict[str, list[float]], bins=10, figsize=(8, 2)) -> ggplot:
+    records = [{"n": d, "v": k} for k, v in data.items() for d in v]
+    df = pd.DataFrame.from_records(records)
+    df["v"] = pd.Categorical(df["v"], categories=list(data), ordered=True)
 
     avgs = df.groupby(["v"])["n"].median().reset_index()
     avgs["l"] = [f"{d:.1f}" for d in avgs["n"]]
@@ -287,7 +209,7 @@ def plot_genome_distributions(
     q09["l"] = [f"{d:.1f}" for d in q09["n"]]
     return (
         ggplot(df)
-        + geom_histogram(aes(x="n", y=after_stat("width*density")), bins=10)
+        + geom_histogram(aes(x="n", y=after_stat("width*density")), bins=bins)
         + geom_vline(aes(xintercept="n"), data=avgs, linetype="dashed", alpha=0.5)
         + geom_vline(aes(xintercept="n"), data=q09, linetype="dashed", alpha=0.2)
         + geom_vline(aes(xintercept="n"), data=q01, linetype="dashed", alpha=0.2)
@@ -302,14 +224,54 @@ def plot_genome_distributions(
         + scale_y_continuous(labels=percent_format())
         + facet_wrap("v", nrow=1, scales="free_x")
         + theme(
-            figure_size=(8, 2),
+            figure_size=figsize,
             axis_title_y=element_blank(),
             axis_title_x=element_blank(),
         )
     )
 
 
-def plot_cell_transcriptome(
+def molconcs(data: dict[str, dict[str, list[float]]], w=3, h=0.3, trans="identity") -> ggplot:
+    records = []
+    for bin, value in data.items():
+        for mol, concs in value.items():
+            for conc in concs:
+                records.append({"m": mol, "c": conc, "b": bin})
+
+    df = pd.DataFrame.from_records(records)
+    df["b"] = pd.Categorical(df["b"], categories=list(data), ordered=True)
+    df["m"] = pd.Categorical(df["m"], categories=reversed(list(value)), ordered=True)
+
+    w = len(data) * w
+    h = len(value) * h
+    return (
+        ggplot(df)
+        + geom_boxplot(aes(x="m", y="c"))
+        + scale_y_continuous(trans=trans)
+        + coord_flip()
+        + facet_grid(". ~ b")
+        + labs(y="concentration [mM]")
+        + theme(axis_title_y=element_blank(), figure_size=(w, h))
+    )
+
+
+def rugscatter(
+    x: list[float], y: list[float], xlab: str, ylab: str, w=4, h=4, trans="identity"
+) -> ggplot:
+    df = pd.DataFrame({"x": x, "y": y})
+    return (
+        ggplot(df)
+        + geom_jitter(aes(x="x", y="y"), alpha=0.2, size=0.01, width=0.01, height=0.01)
+        + geom_rug(sides="bl")
+        + coord_fixed(ratio=1, xlim=(0, 1), ylim=(0, 1))
+        + scale_x_continuous(trans=trans)
+        + scale_y_continuous(trans=trans)
+        + labs(x=xlab, y=ylab)
+        + theme(aspect_ratio=1, figure_size=(w, h))
+    )
+
+
+def cell_transcriptome(
     cell: Cell,
     gw=5,
     cdsw=4,
@@ -401,7 +363,7 @@ def plot_cell_transcriptome(
 
 # TODO: a plot for all cell molecule distributions (e.g. as boxplots)
 #       and one for the selected cell, but include similar cells
-def plot_cell_molecule_distributions(mol_2_conc: dict[str, float], w=6, h=0.3) -> ggplot:
+def cell_molecule_distributions(mol_2_conc: dict[str, float], w=6, h=0.3) -> ggplot:
     df = pd.DataFrame({"m": m, "x": x} for m, x in mol_2_conc.items())
     df["m"] = pd.Categorical(df["m"], categories=reversed(list(mol_2_conc)), ordered=True)
     return (
@@ -413,35 +375,35 @@ def plot_cell_molecule_distributions(mol_2_conc: dict[str, float], w=6, h=0.3) -
     )
 
 
-def plot_cellmap(
-    df: pd.DataFrame,
-    l: str,
-    x: str,
-    y: str,
-    wrap: str,
-    mapsize: int,
-    w=2,
-    h=2,
-    ps=0.1,
-    trans="identity",
-) -> ggplot:
-    n = len(set(df[wrap]))
-    w = min(n, 3) * w
-    h = math.ceil(n / 3) * h
-    return (
-        ggplot(df)
-        + geom_point(aes(x=x, y=y, color=l), size=ps)
-        + scale_y_reverse()
-        + coord_fixed(ratio=1, xlim=(0, mapsize), ylim=(0, mapsize))
-        + coord_cartesian(expand=False)
-        + scale_color_continuous(trans=trans)
-        + facet_wrap(wrap, ncol=3, scales="fixed")
-        + theme(aspect_ratio=1)
-        + theme(strip_background=element_blank())
-        + theme(
-            panel_background=element_blank(), panel_border=element_rect(colour="black", size=0.5)
-        )
-        + theme(panel_grid_major=element_blank(), panel_grid_minor=element_blank())
-        + theme(axis_title=element_blank(), axis_text=element_blank(), axis_ticks=element_blank())
-        + theme(figure_size=(w, h))
-    )
+# def plot_cellmap(
+#     df: pd.DataFrame,
+#     l: str,
+#     x: str,
+#     y: str,
+#     wrap: str,
+#     mapsize: int,
+#     w=2,
+#     h=2,
+#     ps=0.1,
+#     trans="identity",
+# ) -> ggplot:
+#     n = len(set(df[wrap]))
+#     w = min(n, 3) * w
+#     h = math.ceil(n / 3) * h
+#     return (
+#         ggplot(df)
+#         + geom_point(aes(x=x, y=y, color=l), size=ps)
+#         + scale_y_reverse()
+#         + coord_fixed(ratio=1, xlim=(0, mapsize), ylim=(0, mapsize))
+#         + coord_cartesian(expand=False)
+#         + scale_color_continuous(trans=trans)
+#         + facet_wrap(wrap, ncol=3, scales="fixed")
+#         + theme(aspect_ratio=1)
+#         + theme(strip_background=element_blank())
+#         + theme(
+#             panel_background=element_blank(), panel_border=element_rect(colour="black", size=0.5)
+#         )
+#         + theme(panel_grid_major=element_blank(), panel_grid_minor=element_blank())
+#         + theme(axis_title=element_blank(), axis_text=element_blank(), axis_ticks=element_blank())
+#         + theme(figure_size=(w, h))
+#     )

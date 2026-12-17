@@ -6,7 +6,10 @@ from contextlib import contextmanager
 from functools import wraps
 from pathlib import Path
 
-from src.config import RUNSDIR
+import magicsoup as ms
+from plotnine import ggplot
+
+from src.config import DEVICE, IMGSDIR, RUNSDIR
 
 
 def get_rundir(name: str) -> Path:
@@ -38,6 +41,25 @@ def get_statedir(label: str) -> Path:
     return rundir / tag
 
 
+def load_world(label: str) -> ms.World:
+    """Load world from state label and compact it"""
+    statedir = get_statedir(label)
+    world = ms.World.from_file(rundir=RUNSDIR, device=DEVICE)
+    world.load_state(statedir=statedir / "world")
+    world.compact()
+    return world
+
+
+def save_ggplot(gg: ggplot, name: str, label: str | None = None) -> None:
+    """Save ggplot under images in label directory"""
+    if label is None:
+        gg.save(IMGSDIR / name, dpi=200)
+        return
+
+    (IMGSDIR / label).mkdir(exist_ok=True, parents=True)
+    gg.save(IMGSDIR / label / name, dpi=200)
+
+
 def write_hparams(rundir: Path, data: dict) -> None:
     (rundir / "hparams.json").write_text(json.dumps(data, indent=2))
 
@@ -65,29 +87,6 @@ def print_markdown_table(
     for row in rows:
         cells = [fmt(value, bold_first_col and i == 0) for i, value in enumerate(row)]
         print("| " + " | ".join(cells) + " |")
-
-
-def _kmers(seq: str, k: int) -> set[str]:
-    seq = seq.upper()
-    return {seq[i : i + k] for i in range(len(seq) - k + 1)}
-
-
-def jaccard(seqa: str, seqb: str, kmer: int = 21) -> float:
-    """Get Jaccard similarity"""
-    a = _kmers(seqa, k=kmer)
-    b = _kmers(seqb, k=kmer)
-    return len(a & b) / len(a | b)
-
-
-def ani_from_jaccard(jacc: float, kmer: int = 21) -> float:
-    """
-    Get Average Nucleotide Identity (ANI)
-    from Jaccard similarity using Mash equation.
-    """
-    if jacc <= 0:
-        return 0.0  # no shared k-mers
-    d = -math.log(2 * jacc / (1 + jacc)) / kmer  # Mash distance
-    return 1 - d
 
 
 @contextmanager

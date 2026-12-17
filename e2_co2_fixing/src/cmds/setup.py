@@ -6,10 +6,11 @@ import magicsoup as ms
 from plotnine import ggplot
 
 from src import chemistry
-from src.config import DEVICE, IMGSDIR, RUNSDIR
+from src.config import DEVICE, RUNSDIR
+from src.experiment import CReplicator, EnergyKiller, EnergyTaxer, XReplicator
 from src.util import plotting
 from src.util.chemistry_solver import ChemistrySolver
-from src.util.misc import print_markdown_table
+from src.util.misc import print_markdown_table, save_ggplot
 
 
 def _solve_chemistry(**_) -> None:
@@ -77,36 +78,67 @@ def _gen_world(map_size: int, **_) -> None:
     world.save(rundir=RUNSDIR)
 
 
+def _ekill(x: float) -> float:
+    return float(x <= EnergyKiller.e_min)
+
+
+def _xrep(x: float) -> float:
+    return float(x >= XReplicator.x_cost)
+
+
+def _ptax(x: float) -> float:
+    return x * EnergyTaxer.per_prot_cost
+
+
+def _crep(x: float) -> float:
+    return CReplicator.p_max * x / (x + CReplicator.k_m)
+
+
+def _plot_selection(**_) -> None:
+    data: dict[str, dict[str, list[tuple[float, float]]]] = {
+        "ATP tax [mM]": {"proteins": [(x, _ptax(x)) for x in range(1000)]},
+        "p(death)": {"energy [mM]": [(x / 1000, _ekill(x / 1000)) for x in range(1000)]},
+        "p(replication)": {
+            "X [mM]": [(x / 1000, _xrep(x / 1000)) for x in range(100_000)],
+            "carbon [mM]": [(x / 1000, _crep(x / 1000)) for x in range(100_000)],
+        },
+    }
+    gg = plotting.mathfuns(data=data, collab="dependency")
+    save_ggplot(gg=gg, name="0-selection.png")
+
+
+# TODO: convert into normal cmd functions
 _PLOTS: dict[str, Callable[[Path], tuple[ggplot, str]]] = {
     "genomes": plotting.plot_genome_sizes,
     "mutations": plotting.plot_mutations,
     "thermodynamics": plotting.plot_thermodynamics,
-    "selection": plotting.plot_selection,
 }
 
 
 def _gen_plots(plots: list[str] | None, **_) -> None:
     for plotname in plots or ():
         gg, name = _PLOTS[plotname](RUNSDIR)
-        gg.save(IMGSDIR / name, dpi=200)
-
-
-_subcmds = {
-    "solve-chemistry": _solve_chemistry,
-    "show-molecules": _show_molecules,
-    "show-reactions": _show_reactions,
-    "generate-world": _gen_world,
-    "generate-plots": _gen_plots,
-}
-
-
-def run(**kwargs) -> None:
-    subcmd = kwargs.pop("subcmd")
-    _subcmds[subcmd](**kwargs)
+        save_ggplot(gg=gg, name=name)
 
 
 def register(parser: ArgumentParser) -> None:
-    parser.add_argument("subcmd", choices=list(_subcmds))
-    parser.set_defaults(func=run)
-    parser.add_argument("--map-size", type=int, default=128)
-    parser.add_argument("--plots", nargs="*", action="store", default=list(_PLOTS))
+    subparsers = parser.add_subparsers(required=True)
+
+    solvechem_parser = subparsers.add_parser("solve-chemistry")
+    solvechem_parser.set_defaults(func=_solve_chemistry)
+
+    showmols_parser = subparsers.add_parser("show-molecules")
+    showmols_parser.set_defaults(func=_show_molecules)
+
+    showreacts_parser = subparsers.add_parser("show-reactions")
+    showreacts_parser.set_defaults(func=_show_reactions)
+
+    genworld_parser = subparsers.add_parser("generate-world")
+    genworld_parser.add_argument("--map-size", type=int, default=128)
+    genworld_parser.set_defaults(func=_gen_world)
+
+    showreacts_parser = subparsers.add_parser("show-reactions")
+    showreacts_parser.set_defaults(func=_show_reactions)
+
+    plotsel_parser = subparsers.add_parser("plot-selection")
+    plotsel_parser.set_defaults(func=_plot_selection)
