@@ -1,6 +1,3 @@
-from pathlib import Path
-
-import magicsoup as ms
 import matplotlib.patheffects as path_effects
 import numpy as np
 import pandas as pd
@@ -8,67 +5,36 @@ from magicsoup.biology import CatalyticDomain, Cell, RegulatoryDomain, Transport
 from mizani.formatters import percent_format
 from plotnine import *  # pylint: disable=W0614,W0401
 
-from src.config import DEVICE
-from src.util.analysis import ani_from_jaccard, seqjaccard
-
 _PE_WHITE_OUTLINE = [
     path_effects.Stroke(linewidth=3, foreground="white"),
     path_effects.Normal(),
 ]
 
 
-# TODO: timeseries plot
-def plot_mutations(
-    runsdir: Path,
-) -> tuple[ggplot, str]:
-    world = ms.World.from_file(rundir=runsdir, device=DEVICE)
-    n = min(world.culture.N2, 1000)
-    n_gens = 100
-    nth = n_gens // 100
-    mutation_factors = [1, 10, 100]
-
+def timeseries(
+    data: dict[str, dict[str, list[tuple[float, float]]]], xlab: str, collab: str, w=8, h=1.5
+) -> ggplot:
     records = []
-    for fact in mutation_factors:
-        mutator = ms.Mutator(
-            sub_rate=1e-7 * fact,
-            indel_rate=1e-8 * fact,
-            break_rate=1e-6 * fact,
-        )
-        orig_genomes = ms.StrArray.from_strings([ms.random_genome() for _ in range(n)])
-        genomes = ms.StrArray.from_strings([d for d in orig_genomes])
-        label = f"{fact} x" if fact > 1 else "default"
-        for gen_i in range(n_gens + 1):
-            idxs, mutated = mutator.mutate(genomes=genomes)
-            genomes[idxs] = mutated
-            if gen_i % nth == 0:
-                seqs_a = genomes.tolist()
-                seqs_b = orig_genomes.tolist()
-                jaccs = [seqjaccard(a, b) for a, b in zip(seqs_a, seqs_b) if a != b]
-                anis = [ani_from_jaccard(d) for d in jaccs]
-                n_mut = len(anis)
-                records.append(
-                    {
-                        "generation": gen_i + 1,
-                        "mutated": n_mut / n,
-                        "Jaccard": float("nan") if n_mut < 1 else sum(jaccs) / n_mut,
-                        "ANI": float("nan") if n_mut < 1 else sum(anis) / n_mut,
-                        "mutations": label,
-                    }
-                )
+    cols = []
+    for grid, value in data.items():
+        for col, xy in value.items():
+            cols.append(col)
+            for x, y in xy:
+                records.append({"g": grid, "c": col, "x": x, "y": y})
 
     df = pd.DataFrame.from_records(records)
-    df = df.melt(id_vars=["generation", "mutations"])
-    df["variable"] = pd.Categorical(
-        df["variable"], categories=["mutated", "Jaccard", "ANI"], ordered=True
-    )
+    df["g"] = pd.Categorical(df["g"], categories=list(data))
+    df["c"] = pd.Categorical(df["c"], categories=list(dict.fromkeys(cols)))
 
+    w = w
+    h = h * len(data)
     return (
         ggplot(df)
-        + geom_line(aes(x="generation", y="value", color="mutations"))
-        + scale_color_discrete()
-        + facet_grid("variable ~ .", scales="free")
-        + theme(figure_size=(10, 4), axis_title_y=element_blank())
-    ), "0-mutations.png"
+        + geom_line(aes(x="x", y="y", color="c"))
+        + labs(x=xlab, color=collab)
+        + facet_grid("g ~ .", scales="free")
+        + theme(figure_size=(w, h), axis_title_y=element_blank())
+    )
 
 
 def mathfuns(

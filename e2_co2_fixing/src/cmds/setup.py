@@ -1,14 +1,11 @@
 from argparse import ArgumentParser
-from collections.abc import Callable
-from pathlib import Path
 
 import magicsoup as ms
-from plotnine import ggplot
 
 from src import chemistry
 from src.config import DEVICE, RUNSDIR
 from src.experiment import CReplicator, EnergyKiller, EnergyTaxer, XReplicator
-from src.util import plotting
+from src.util import analysis, plotting
 from src.util.chemistry_solver import ChemistrySolver
 from src.util.misc import print_markdown_table, save_ggplot
 
@@ -145,16 +142,41 @@ def _plot_thermodynamics(**_) -> None:
     save_ggplot(gg=gg, name="0-thermodynamics.png")
 
 
-# TODO: convert into normal cmd functions
-_PLOTS: dict[str, Callable[[Path], tuple[ggplot, str]]] = {
-    "mutations": plotting.plot_mutations,
-}
+def _plot_mutations(**_) -> None:
+    world = ms.World.from_file(rundir=RUNSDIR, device=DEVICE)
+    n = min(world.culture.N2, 1000)
+    n_gens = 100
+    nth = n_gens // 100
+    factors = {"default": 1, "10x": 10, "100x": 100}
 
+    data: dict[str, dict[str, list[tuple[float, float]]]] = {
+        "mutated": {k: [] for k in factors},
+        "Jaccard": {k: [] for k in factors},
+        "ANI": {k: [] for k in factors},
+    }
 
-def _gen_plots(plots: list[str] | None, **_) -> None:
-    for plotname in plots or ():
-        gg, name = _PLOTS[plotname](RUNSDIR)
-        save_ggplot(gg=gg, name=name)
+    for key, fact in factors.items():
+        mutator = ms.Mutator(sub_rate=1e-7 * fact, indel_rate=1e-8 * fact, break_rate=1e-6 * fact)
+        orig_genomes = ms.StrArray.from_strings([ms.random_genome() for _ in range(n)])
+        genomes = ms.StrArray.from_strings([d for d in orig_genomes])
+        for gen_i in range(n_gens + 1):
+            idxs, mutated = mutator.mutate(genomes=genomes)
+            genomes[idxs] = mutated
+            if gen_i % nth == 0:
+                seqs_a = genomes.tolist()
+                seqs_b = orig_genomes.tolist()
+                seqs_a_kmers = [analysis.kmers(d) for d in seqs_a]
+                seqs_b_kmers = [analysis.kmers(d) for d in seqs_b]
+                jccs = [analysis.jaccard(a, b) for a, b in zip(seqs_a_kmers, seqs_b_kmers)]
+                anis = [analysis.ani_from_jaccard(d) for d in jccs]
+                m = len(anis)
+                gen = gen_i + 1
+                data["mutated"][key].append((gen, m / n))
+                data["Jaccard"][key].append((gen, float("nan") if m < 1 else sum(jccs) / m))
+                data["ANI"][key].append((gen, float("nan") if m < 1 else sum(anis) / m))
+
+    gg = plotting.timeseries(data=data, xlab="generation", collab="mutation")
+    save_ggplot(gg=gg, name="0-mutations.png")
 
 
 def register(parser: ArgumentParser) -> None:
@@ -181,3 +203,6 @@ def register(parser: ArgumentParser) -> None:
 
     plottherm_parser = subparsers.add_parser("plot-thermodynamics")
     plottherm_parser.set_defaults(func=_plot_thermodynamics)
+
+    plotmut_parser = subparsers.add_parser("plot-mutations")
+    plotmut_parser.set_defaults(func=_plot_mutations)
