@@ -58,11 +58,11 @@ This mode of replication does not consume any molecules.
 
 ## Growth
 
-Cells can replicate every 10 simulated seconds when accumulating X as replication mechanism (see [Selection](#selection) above).
-Thus, the maximum growth rate is around 150 per hour.
+Theoretically, cells can replicate every 10 simulated seconds when accumulating X as replication mechanism (see [Selection](#selection) above).
+Thus, the maximum specific growth rate $\mu$ is around 250 per hour.
 With 20%-70% passaging this would mean around 30&nbsp;s between passages.
-Cells that rely on intermediate fixed carbon molecule concentrations can have a maximum growth rate of around 25 per hour.
-However, the expected growth rate given maximum concentrations is around 15 per hour.
+Cells that rely on intermediate fixed carbon molecule concentrations can only have a maximum $\mu$ of around 25 per hour.
+However, the expected $\mu$ given maximum concentrations of fixed carbon molecules is around 15 per hour.
 That's around 300&nbsp;s between passages with 20%-70% passaging.
 
 ## Mutations
