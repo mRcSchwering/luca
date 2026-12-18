@@ -11,8 +11,13 @@ def revcompl(seq: str) -> str:
     return seq.translate(str.maketrans("ACGT", "TGCA"))[::-1]
 
 
-# TODO: Jaccard can be done on arbitrary sets
-#       => could have set of proteins (e.g. str(protein))
+def ses(x: float, s: float, a: float = 0.2) -> float:
+    """Simple exponential smoothing s for new value x with smoothing factor a"""
+    if math.isnan(x):
+        return s
+    if math.isnan(s):
+        return x
+    return a * x + (1 - a) * s
 
 
 # TODO: test

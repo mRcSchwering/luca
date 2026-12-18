@@ -171,7 +171,7 @@ def _plot_mutations(**_) -> None:
                 anis = [analysis.ani_from_jaccard(d) for d in jccs]
                 m = len(anis)
                 gen = gen_i + 1
-                data["mutated"][key].append((gen, m / n))
+                data["mutated"][key].append((gen, sum(a != b for a, b in zip(seqs_a, seqs_b)) / n))
                 data["Jaccard"][key].append((gen, float("nan") if m < 1 else sum(jccs) / m))
                 data["ANI"][key].append((gen, float("nan") if m < 1 else sum(anis) / m))
 

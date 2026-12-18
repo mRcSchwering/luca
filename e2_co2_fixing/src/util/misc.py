@@ -1,6 +1,5 @@
 import datetime as dt
 import json
-import math
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from functools import wraps
@@ -108,12 +107,3 @@ def repeat(func: Callable[..., None]) -> Callable[..., None]:
                 func(*args, **kwargs)
 
     return wrapper
-
-
-def get_ses(a: float, b: float) -> float:
-    """Get simple exponential smoothing of a and b"""
-    if math.isnan(a):
-        return b
-    if math.isnan(b):
-        return a
-    return (a + b) / 2
