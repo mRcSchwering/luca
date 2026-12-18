@@ -1,6 +1,7 @@
 from argparse import ArgumentParser
 
 import magicsoup as ms
+import numpy as np
 
 from src import chemistry
 from src.config import DEVICE, RUNSDIR
@@ -145,12 +146,13 @@ def _plot_thermodynamics(**_) -> None:
 def _plot_mutations(**_) -> None:
     world = ms.World.from_file(rundir=RUNSDIR, device=DEVICE)
     n = min(world.culture.N2, 1000)
-    n_gens = 100
+    n_gens = 1000
     nth = n_gens // 100
-    factors = {"default": 1, "10x": 10, "100x": 100}
+    factors = {"default": 1, "10x": 10, "100x": 100, "1000x": 1000}
 
     data: dict[str, dict[str, list[tuple[float, float]]]] = {
         "mutated": {k: [] for k in factors},
+        "NW-id": {k: [] for k in factors},
         "Jaccard": {k: [] for k in factors},
         "ANI": {k: [] for k in factors},
     }
@@ -169,14 +171,58 @@ def _plot_mutations(**_) -> None:
                 seqs_b_kmers = [analysis.kmers(d) for d in seqs_b]
                 jccs = [analysis.jaccard(a, b) for a, b in zip(seqs_a_kmers, seqs_b_kmers)]
                 anis = [analysis.ani_from_jaccard(d) for d in jccs]
+                nwids = [analysis.nwident(a, b) for a, b in zip(seqs_a, seqs_b)]
                 m = len(anis)
                 gen = gen_i + 1
                 data["mutated"][key].append((gen, sum(a != b for a, b in zip(seqs_a, seqs_b)) / n))
+                data["NW-id"][key].append((gen, np.mean(nwids)))
                 data["Jaccard"][key].append((gen, float("nan") if m < 1 else sum(jccs) / m))
                 data["ANI"][key].append((gen, float("nan") if m < 1 else sum(anis) / m))
 
     gg = plotting.timeseries(data=data, xlab="generation", collab="mutation")
     save_ggplot(gg=gg, name="0-mutations.png")
+
+
+def _plot_proteomes(**_) -> None:
+    world = ms.World.from_file(rundir=RUNSDIR, device=DEVICE)
+    n = 100
+    n_gens = 1000
+    fact = 300
+    nth = 5
+
+    mutator = ms.Mutator(sub_rate=1e-7 * fact, indel_rate=1e-8 * fact, break_rate=1e-6 * fact)
+    array = ms.StrArray.from_strings([ms.random_genome() for _ in range(n)])
+
+    genomes = array.tolist()
+    idxs = world.spawn_cells(genomes=genomes).tolist()
+    cells = [world.get_cell(by_idx=i) for i in idxs]
+    saved_genomes = [[analysis.kmers(d) for d in genomes]]
+    saved_proteomes = [[analysis.proteinset(d) for d in cells]]
+    for gen_i in range(n_gens + 1):
+        if gen_i % nth == 0:
+            world.kill_cells()
+            idxs, mutated = mutator.mutate(genomes=array)
+            array[idxs] = mutated
+            genomes = array.tolist()
+            idxs = world.spawn_cells(genomes=genomes).tolist()
+            cells = [world.get_cell(by_idx=i) for i in idxs]
+            saved_genomes.append([analysis.kmers(d) for d in genomes])
+            saved_proteomes.append([analysis.proteinset(d) for d in cells])
+
+    gs = [
+        analysis.jaccard(a, b)
+        for i in range(1, len(saved_genomes))
+        for a, b in zip(saved_genomes[0], saved_genomes[i])
+    ]
+
+    ps = [
+        analysis.jaccard(a, b)
+        for i in range(1, len(saved_proteomes))
+        for a, b in zip(saved_proteomes[0], saved_proteomes[i])
+    ]
+
+    gg = plotting.rugscatter(x=gs, y=ps, xlab="genomic similarity", ylab="proteomic similarity")
+    save_ggplot(gg=gg, name="0-proteomes.png")
 
 
 def register(parser: ArgumentParser) -> None:
@@ -206,3 +252,6 @@ def register(parser: ArgumentParser) -> None:
 
     plotmut_parser = subparsers.add_parser("plot-mutations")
     plotmut_parser.set_defaults(func=_plot_mutations)
+
+    plotprot_parser = subparsers.add_parser("plot-proteomes")
+    plotprot_parser.set_defaults(func=_plot_proteomes)

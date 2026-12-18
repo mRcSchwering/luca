@@ -77,5 +77,12 @@ This factor increases rates of all mutation mechanisms equally.
 
 ![mutations](./imgs/0-mutations.png)
 
-_**Effect of mutations** Mutations in random genomes of 1000 base pairs. Shown are fraction of mutated genomes (top), Jaccard index (middle), and average nucleotide identity (bottom) accumulated over generations at different mutation rates._
+_**Effect and genomic distances** Mutations in random genomes of 1000 base pairs. Shown are (from top to bottom) fraction of mutated genomes, Needleman-Wunsch identity, 9-mer Jaccard index (middle), and its derived average nucleotide identity (bottom) accumulated over generations at different mutation rates._
 
+The plot below shows how this affects the proteome.
+Here, genomic similarity is the Jaccard index of genome 9-mers and proteomic similarity is the Jaccard index of the distinct proteins encoded.
+The proteomic similarity doesn't consider kinetic parameters of catalytic or transporter domains and it doesn't consider regulatory domains.
+
+![proteomes](./imgs/0-proteomes.png)
+
+_**Genomic and proteomic similarities** Jaccard index of distinct proteins as proteomic similarity against Jaccard index of 9-mers as genomic similarity of increasingly mutated cells._

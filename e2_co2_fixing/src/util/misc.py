@@ -7,6 +7,7 @@ from pathlib import Path
 
 import magicsoup as ms
 from plotnine import ggplot
+from tensorboard.backend.event_processing.event_accumulator import EventAccumulator, ScalarEvent
 
 from src.config import DEVICE, IMGSDIR, RUNSDIR
 
@@ -61,6 +62,13 @@ def save_ggplot(gg: ggplot, name: str, label: str | None = None) -> None:
 
 def write_hparams(rundir: Path, data: dict) -> None:
     (rundir / "hparams.json").write_text(json.dumps(data, indent=2))
+
+
+def read_scalar(logdir: Path, tag: str) -> list[ScalarEvent]:
+    """Read scalar tag from tensorboard logs"""
+    ea = EventAccumulator(str(logdir))
+    ea.Reload()
+    return ea.Scalars(tag)
 
 
 def print_markdown_table(

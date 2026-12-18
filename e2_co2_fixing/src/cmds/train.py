@@ -9,6 +9,9 @@ from src.manager import Manager
 from src.util.misc import get_rundir, get_statedir, repeat
 
 # TODO: Cell is not exported by ms
+# TODO: doublecheck mutations plot
+# TODO: could also show proteome similarity vs genome similarity
+# TODO: show NW identity vs Jaccard similarity at different k to find good k
 
 
 @repeat

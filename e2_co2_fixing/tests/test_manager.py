@@ -4,21 +4,13 @@ from typing import cast
 
 import magicsoup as ms
 import pytest
-from tensorboard.backend.event_processing.event_accumulator import (  # type: ignore[import-untyped]
-    EventAccumulator,
-)
-from tensorboard.backend.event_processing.event_file_loader import (  # type: ignore[import-untyped]
-    RawEventFileLoader,
-)
-from tensorboard.backend.event_processing.plugin_event_accumulator import (  # type: ignore[import-untyped]
-    EventAccumulator as PluginEventAccumulator,
-)
-from torch.utils.tensorboard.writer import Event, SessionLog
+from tensorboard.backend.event_processing.event_accumulator import EventAccumulator
 
 from src.chemistry import chemistry
 from src.config import DEVICE
 from src.experiment import Experiment
 from src.manager import Checkpointer, EarlyStopper, Manager
+from src.util.misc import read_scalar
 
 
 class _StubExperiment:
@@ -99,7 +91,7 @@ def test_early_stopping(
     # setup others
     exp.world.cells.ages[:] = age
     exp.time = time
-    exp.growth_rate_ses = growth_rate
+    exp.growth_rate = growth_rate
 
     # test
     assert stopper(exp) is stop
@@ -130,27 +122,6 @@ def test_checkpointer_saves_sorts_loads_removes(tmp_path: Path, exp: Experiment)
     assert exp.time == 100
 
 
-def _read_steps(logdir: Path, tag: str) -> tuple[list[int], list[int]]:
-    legacy = EventAccumulator(str(logdir))
-    legacy.Reload()
-    plugin = PluginEventAccumulator(str(logdir))
-    plugin.Reload()
-    return (
-        [event.step for event in legacy.Scalars(tag)],
-        [event.step for event in plugin.Tensors(tag)],
-    )
-
-
-def _read_session_start_steps(logdir: Path) -> list[int]:
-    steps: list[int] = []
-    for path in sorted(logdir.glob("events.out.tfevents.*")):
-        for record in RawEventFileLoader(str(path)).Load():
-            event = Event.FromString(record)
-            if event.HasField("session_log") and event.session_log.status == SessionLog.START:
-                steps.append(event.step)
-    return steps
-
-
 def test_manager_run_completes(tmp_path: Path) -> None:
     world = ms.World(chemistry=chemistry, culture_kwargs={"map_size": 5}, device=DEVICE)
     stub = _StubExperiment(world=world, time_step=7, finish_at=6)
@@ -171,12 +142,12 @@ def test_manager_run_completes(tmp_path: Path) -> None:
     # Logged at: initial t=0, then t=14, t=28, t=42.
     assert (ok, err) == (True, None)
     assert (tmp_path / "hparams.json").exists()
-    print(list(tmp_path.glob("*")))
     assert (tmp_path / "t=0").is_dir()
     assert (tmp_path / f"t={4 * 7}").is_dir()
     assert (tmp_path / f"t={6 * 7}").is_dir()
     assert mngr.step == 6
-    assert _read_steps(tmp_path, "Other/Progress") == ([0, 14, 28, 42], [0, 14, 28, 42])
+    steps = [d.step for d in read_scalar(tmp_path, "Other/Progress")]
+    assert steps == [0, 14, 28, 42]
     assert (
         f"MoleculesExt/{chemistry.molecules[0].name}[mM]"
         in EventAccumulator(str(tmp_path)).Reload().Tags()["scalars"]

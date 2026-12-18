@@ -2,6 +2,7 @@ import math
 import multiprocessing as mp
 from collections.abc import Callable
 
+import edlib  # type: ignore
 import numpy as np
 from magicsoup.biology import Cell
 
@@ -51,6 +52,16 @@ def get_cdss(cell: Cell) -> list[str]:
     return seqs
 
 
+def proteinset(cell: Cell) -> set[str]:
+    """Gather related proteins in proteome as set of strings"""
+    out = set()
+    for protein in cell.proteome:
+        doms = str(protein).split(" | ")
+        doms = [d for d in doms if "inhibitor" not in d and "activator" not in d]
+        out.add(" | ".join(doms))
+    return out
+
+
 def kmers(seq: str, k: int = 9) -> set[str]:
     """Get set of all k-mers in sequence (k=9 is good for 1000 bp)"""
     seq = seq.upper()
@@ -62,13 +73,6 @@ def jaccard[T](a: set[T], b: set[T]) -> float:
     return len(a & b) / len(a | b)
 
 
-def seqjaccard(seqa: str, seqb: str, kmer: int = 21) -> float:
-    """Get Jaccard similarity from 2 sequences"""
-    a = kmers(seqa, k=kmer)
-    b = kmers(seqb, k=kmer)
-    return jaccard(a, b)
-
-
 def ani_from_jaccard(jacc: float, kmer: int = 21) -> float:
     """
     Get Average Nucleotide Identity (ANI)
@@ -78,6 +82,15 @@ def ani_from_jaccard(jacc: float, kmer: int = 21) -> float:
         return 0.0  # no shared k-mers
     d = -math.log(2 * jacc / (1 + jacc)) / kmer  # Mash distance
     return 1 - d
+
+
+def nwident(seq1: str, seq2: str) -> float:
+    """Get Needleman-Wunsch identity"""
+    n = max(len(seq1), len(seq2))
+    if n == 0:
+        return 1.0
+    res = edlib.align(seq1, seq2, mode="NW")
+    return 1 - res["editDistance"] / n
 
 
 def simmatrix[T](eles: list[T], fun: Callable[[T, T], float]) -> np.ndarray:

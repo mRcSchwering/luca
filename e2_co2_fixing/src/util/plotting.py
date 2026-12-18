@@ -12,7 +12,12 @@ _PE_WHITE_OUTLINE = [
 
 
 def timeseries(
-    data: dict[str, dict[str, list[tuple[float, float]]]], xlab: str, collab: str, w=8, h=1.5
+    data: dict[str, dict[str, list[tuple[float, float]]]],
+    xlab: str,
+    collab: str,
+    w=8,
+    h=1.5,
+    trans="identity",
 ) -> ggplot:
     records = []
     cols = []
@@ -26,11 +31,11 @@ def timeseries(
     df["g"] = pd.Categorical(df["g"], categories=list(data))
     df["c"] = pd.Categorical(df["c"], categories=list(dict.fromkeys(cols)))
 
-    w = w
     h = h * len(data)
     return (
         ggplot(df)
         + geom_line(aes(x="x", y="y", color="c"))
+        + scale_y_continuous(trans=trans)
         + labs(x=xlab, color=collab)
         + facet_grid("g ~ .", scales="free")
         + theme(figure_size=(w, h), axis_title_y=element_blank())
@@ -122,19 +127,30 @@ def molconcs(data: dict[str, dict[str, list[float]]], w=3, h=0.3, trans="identit
 
 
 def rugscatter(
-    x: list[float], y: list[float], xlab: str, ylab: str, w=4, h=4, trans="identity"
+    x: list[float],
+    y: list[float],
+    xlab: str,
+    ylab: str,
+    w=4,
+    h=4,
+    trans="identity",
+    square: bool = False,
 ) -> ggplot:
     df = pd.DataFrame({"x": x, "y": y})
-    return (
-        ggplot(df)
-        + geom_jitter(aes(x="x", y="y"), alpha=0.2, size=0.01, width=0.01, height=0.01)
-        + geom_rug(sides="bl")
-        + coord_fixed(ratio=1, xlim=(0, 1), ylim=(0, 1))
+    gg = (
+        ggplot(df, aes(x="x", y="y"))
+        + geom_jitter(alpha=0.2, size=0.01, width=0.01, height=0.01)
+        + geom_rug(alpha=0.2, size=0.01, sides="bl")
         + scale_x_continuous(trans=trans)
         + scale_y_continuous(trans=trans)
         + labs(x=xlab, y=ylab)
-        + theme(aspect_ratio=1, figure_size=(w, h))
+        + theme(figure_size=(w, h))
     )
+
+    if not square:
+        return gg
+
+    return gg + coord_fixed(ratio=1, xlim=(0, 1), ylim=(0, 1)) + theme(aspect_ratio=1)
 
 
 def cell_transcriptome(
