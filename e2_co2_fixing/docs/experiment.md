@@ -71,11 +71,11 @@ So, cells that adopt a metabolic pathway generating X can grow more than 15 time
 
 Mutations are applied to all dividing cells after division.
 The mechanism includes substitutions, replication slippage, and homologous recombinations.
-Default rates reflect a natural mutation rate.
-During certain phases mutation rates can be increased by a factor.
-The plots below show what to expect.
+Default rates generate roughly 0.003 mutations per generation in genomes of 1000 base pairs.
+In some experiments mutation rates are increased by a factor.
+This factor increases rates of all mutation mechanisms equally.
 
 ![mutations](./imgs/0-mutations.png)
 
-_**Effect of mutations** Mutations in random genomes of 500 base pairs. Shown are fraction of mutated genomes (top), Jaccard index (middle), and average nucleotide identity (bottom) accumulated over generations at different mutation rates._
+_**Effect of mutations** Mutations in random genomes of 1000 base pairs. Shown are fraction of mutated genomes (top), Jaccard index (middle), and average nucleotide identity (bottom) accumulated over generations at different mutation rates._
 
