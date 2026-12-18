@@ -22,6 +22,7 @@ def _batch_culture(
     max_steps: int,
     min_growth_rate: float,
     min_growth_rate_lag_time: int,
+    suspension: bool,
     **_,
 ) -> None:
     hparams = {
@@ -32,11 +33,13 @@ def _batch_culture(
         "max-trial-time": max_time,
         "min-trial-confl": min_confl,
         "max-run-steps": max_steps,
+        "suspension": suspension,
     }
 
     world = ms.World.from_file(rundir=RUNSDIR, device=DEVICE)
     exp = Experiment(
         world=world,
+        suspension=suspension,
         progressor_kwargs={"target_gen": target_generation},
         mutator_kwargs={"factor": mutator_factor},
         mediawell_kwargs={
@@ -96,6 +99,7 @@ def _batch_culture(
 
 
 def register(parser: ArgumentParser) -> None:
+    parser.add_argument("--suspension", action="store_true")
     subparsers = parser.add_subparsers(required=True)
 
     batch_parser = subparsers.add_parser("batch")

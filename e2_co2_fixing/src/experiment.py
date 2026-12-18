@@ -266,6 +266,7 @@ class Experiment(StateMixin):
         world: ms.World,
         time_step: int = 10,
         check_interval: int = 100,
+        suspension: bool = False,
         mutator_kwargs: MutatorKwargs | None = None,
         passager_kwargs: PassagerKwargs | None = None,
         progressor_kwargs: ProgressorKwargs | None = None,
@@ -284,6 +285,7 @@ class Experiment(StateMixin):
         self.growth_rate = 0.0  # per hour
         self.growth_rate_ses = 0.0  # simple exponential smoothed
         self.passage = 0
+        self.suspension = suspension
         self.time_step = time_step
         self.world = world
         self.mutator = mutator or Mutator(**(mutator_kwargs or {}))
@@ -298,6 +300,9 @@ class Experiment(StateMixin):
 
     def advance_time(self) -> None:
         self.world.advance_time(n_steps=self.time_step)
+
+        if self.suspension:
+            self.world.resuspend_cells()
 
         for taxer in self.taxers:
             taxer(self)

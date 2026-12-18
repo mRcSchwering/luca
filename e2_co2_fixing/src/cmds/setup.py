@@ -137,8 +137,5 @@ def register(parser: ArgumentParser) -> None:
     genworld_parser.add_argument("--map-size", type=int, default=128)
     genworld_parser.set_defaults(func=_gen_world)
 
-    showreacts_parser = subparsers.add_parser("show-reactions")
-    showreacts_parser.set_defaults(func=_show_reactions)
-
     plotsel_parser = subparsers.add_parser("plot-selection")
     plotsel_parser.set_defaults(func=_plot_selection)
