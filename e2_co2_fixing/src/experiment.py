@@ -282,8 +282,7 @@ class Experiment(StateMixin):
         self.last_check_time = 0
         self.check_interval = check_interval
         self.progress = 0.0
-        self.growth_rate = 0.0  # per hour
-        self.growth_rate_ses = 0.0  # simple exponential smoothed
+        self.growth_rate = 0.0  # per hour (SES)
         self.passage = 0
         self.suspension = suspension
         self.time_step = time_step
@@ -318,8 +317,7 @@ class Experiment(StateMixin):
 
         if self.time - self.last_check_time >= self.check_interval:
             self.last_check_time = self.time
-            self.growth_rate = self.grupdater(self)
-            self.growth_rate_ses = get_ses(self.growth_rate_ses, self.growth_rate)
+            self.growth_rate = get_ses(self.growth_rate, self.grupdater(self))
             self.progress = self.progressor(self)
             if self.passager(self):
                 self.passage += 1
