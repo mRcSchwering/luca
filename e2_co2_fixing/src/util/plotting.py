@@ -17,60 +17,7 @@ _PE_WHITE_OUTLINE = [
 ]
 
 
-# TODO: use hists
-def plot_genome_sizes(runsdir: Path) -> tuple[ggplot, str]:
-    world = ms.World.from_file(rundir=runsdir, device=DEVICE)
-    n_cells = world.culture.N2
-    dom_size = world.cells.genomics.dom_size_nt
-
-    records: list[dict] = []
-    genomes = ms.StrArray.from_strings([ms.random_genome() for _ in range(n_cells)])
-    proteomes = world.cells.genomics.translate_genomes(genomes=genomes)
-    for proteome in proteomes:
-        n_prots = len(proteome)
-        records.append({"n": n_prots, "v": "proteins/genome"})
-        if n_prots > 0:
-            n_doms = sum(len(d[0]) for d in proteome)
-            records.append({"n": n_doms / n_prots, "v": "domains/protein"})
-            records.append({"n": n_doms * dom_size / 500, "v": "coding bps/bp"})
-
-    df = pd.DataFrame.from_records(records)
-    df["v"] = pd.Categorical(
-        df["v"],
-        categories=["proteins/genome", "domains/protein", "coding bps/bp"],
-        ordered=True,
-    )
-
-    avgs = df.groupby(["v"])["n"].median().reset_index()
-    avgs["l"] = [f"{d:.1f}" for d in avgs["n"]]
-    q01 = df.groupby(["v"])["n"].quantile(0.1).reset_index()
-    q01["l"] = [f"{d:.1f}" for d in q01["n"]]
-    q09 = df.groupby(["v"])["n"].quantile(0.9).reset_index()
-    q09["l"] = [f"{d:.1f}" for d in q09["n"]]
-    return (
-        ggplot(df)
-        + geom_histogram(aes(x="n", y=after_stat("width*density")), bins=10)
-        + geom_vline(aes(xintercept="n"), data=avgs, linetype="dashed", alpha=0.5)
-        + geom_vline(aes(xintercept="n"), data=q09, linetype="dashed", alpha=0.2)
-        + geom_vline(aes(xintercept="n"), data=q01, linetype="dashed", alpha=0.2)
-        + geom_text(
-            aes(x=np.inf, y=np.inf, label="l"),
-            ha="right",
-            va="top",
-            data=avgs,
-            size=8,
-            path_effects=_PE_WHITE_OUTLINE,
-        )
-        + scale_y_continuous(labels=percent_format())
-        + facet_wrap("v", ncol=3, scales="free_x")
-        + theme(
-            figure_size=(8, 2),
-            axis_title_y=element_blank(),
-            axis_title_x=element_blank(),
-        )
-    ), "0-genomes.png"
-
-
+# TODO: timeseries plot
 def plot_mutations(
     runsdir: Path,
 ) -> tuple[ggplot, str]:
@@ -124,54 +71,6 @@ def plot_mutations(
     ), "0-mutations.png"
 
 
-# TODO: use hists
-def plot_thermodynamics(runsdir: Path) -> tuple[ggplot, str]:
-    world = ms.World.from_file(rundir=runsdir, device=DEVICE)
-    N2 = world.culture.N2
-    genomes = [ms.random_genome() for _ in range(N2)]
-    idxs = world.spawn_cells(genomes=genomes)
-    is_prot = (world.cells._N_e[idxs] != 0).any(dim=2)
-    k_e = world.cells._k_b[idxs] / world.cells._k_f[idxs]
-    kes = k_e[is_prot].flatten().tolist()
-    N_e = world.cells._N_b[idxs][is_prot] - world.cells._N_f[idxs][is_prot]
-    Nes = N_e[N_e != 0].flatten().abs().tolist()
-
-    df = pd.DataFrame(
-        {"v": ["Ke"] * len(kes) + ["Stoichiometric number"] * len(Nes), "n": kes + Nes}
-    )
-
-    avgs = df.groupby(["v"])["n"].median().reset_index()
-    avgs["l"] = [f"{d:.1f}" for d in avgs["n"]]
-    q01 = df.groupby(["v"])["n"].quantile(0.1).reset_index()
-    q01["l"] = [f"{d:.1f}" for d in q01["n"]]
-    q09 = df.groupby(["v"])["n"].quantile(0.9).reset_index()
-    q09["l"] = [f"{d:.1f}" for d in q09["n"]]
-
-    return (
-        ggplot(df)
-        + geom_histogram(aes(x="n", y=after_stat("width*density")), bins=10)
-        + geom_vline(aes(xintercept="n"), data=avgs, linetype="dashed", alpha=0.5)
-        + geom_vline(aes(xintercept="n"), data=q09, linetype="dashed", alpha=0.2)
-        + geom_vline(aes(xintercept="n"), data=q01, linetype="dashed", alpha=0.2)
-        + geom_text(
-            aes(x=np.inf, y=np.inf, label="l"),
-            ha="right",
-            va="top",
-            data=avgs,
-            size=8,
-            path_effects=_PE_WHITE_OUTLINE,
-        )
-        + scale_y_continuous(labels=percent_format())
-        + facet_wrap("v", ncol=3, scales="free_x")
-        + scale_x_continuous(trans="log10")
-        + theme(
-            figure_size=(6, 2),
-            axis_title_y=element_blank(),
-            axis_title_x=element_blank(),
-        )
-    ), "0-thermodynamics.png"
-
-
 def mathfuns(
     data: dict[str, dict[str, list[tuple[float, float]]]], collab: str, ncol=3, figsize=(8, 2)
 ) -> ggplot:
@@ -196,7 +95,7 @@ def mathfuns(
     )
 
 
-def hists(data: dict[str, list[float]], bins=10, figsize=(8, 2)) -> ggplot:
+def hists(data: dict[str, list[float]], bins=10, trans="identity", figsize=(8, 2)) -> ggplot:
     records = [{"n": d, "v": k} for k, v in data.items() for d in v]
     df = pd.DataFrame.from_records(records)
     df["v"] = pd.Categorical(df["v"], categories=list(data), ordered=True)
@@ -223,6 +122,7 @@ def hists(data: dict[str, list[float]], bins=10, figsize=(8, 2)) -> ggplot:
         )
         + scale_y_continuous(labels=percent_format())
         + facet_wrap("v", nrow=1, scales="free_x")
+        + scale_x_continuous(trans=trans)
         + theme(
             figure_size=figsize,
             axis_title_y=element_blank(),

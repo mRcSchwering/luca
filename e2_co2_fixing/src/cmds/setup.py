@@ -107,11 +107,47 @@ def _plot_selection(**_) -> None:
     save_ggplot(gg=gg, name="0-selection.png")
 
 
+def _plot_genomes(**_) -> None:
+    world = ms.World.from_file(rundir=RUNSDIR, device=DEVICE)
+    n_cells = world.culture.N2
+    dom_size = world.cells.genomics.dom_size_nt
+
+    genomes = ms.StrArray.from_strings([ms.random_genome() for _ in range(n_cells)])
+    proteomes = world.cells.genomics.translate_genomes(genomes=genomes)
+
+    data = {"proteins/genome": [], "domains/protein": [], "coding bps/bp": []}
+    for genome, proteome in zip(genomes, proteomes):
+        n_prots = len(proteome)
+        data["proteins/genome"].append(n_prots)
+        if n_prots > 0:
+            n_doms = sum(len(d[0]) for d in proteome)
+            data["domains/protein"].append(n_doms / n_prots)
+            data["coding bps/bp"].append(n_doms * dom_size / len(genome))
+
+    gg = plotting.hists(data=data, figsize=(8, 2))
+    save_ggplot(gg=gg, name="0-genomes.png")
+
+
+def _plot_thermodynamics(**_) -> None:
+    world = ms.World.from_file(rundir=RUNSDIR, device=DEVICE)
+    N2 = world.culture.N2
+
+    genomes = [ms.random_genome() for _ in range(N2)]
+    idxs = world.spawn_cells(genomes=genomes)
+    is_prot = (world.cells._N_e[idxs] != 0).any(dim=2)
+    k_e = world.cells._k_b[idxs] / world.cells._k_f[idxs]
+    kes = k_e[is_prot].flatten().tolist()
+    N_e = world.cells._N_b[idxs][is_prot] - world.cells._N_f[idxs][is_prot]
+    Nes = N_e[N_e != 0].flatten().abs().tolist()
+
+    data: dict[str, list[float]] = {"Ke": kes, "Stoichiometric number": Nes}
+    gg = plotting.hists(data=data, figsize=(6, 2), trans="log10")
+    save_ggplot(gg=gg, name="0-thermodynamics.png")
+
+
 # TODO: convert into normal cmd functions
 _PLOTS: dict[str, Callable[[Path], tuple[ggplot, str]]] = {
-    "genomes": plotting.plot_genome_sizes,
     "mutations": plotting.plot_mutations,
-    "thermodynamics": plotting.plot_thermodynamics,
 }
 
 
@@ -139,3 +175,9 @@ def register(parser: ArgumentParser) -> None:
 
     plotsel_parser = subparsers.add_parser("plot-selection")
     plotsel_parser.set_defaults(func=_plot_selection)
+
+    plotgen_parser = subparsers.add_parser("plot-genomes")
+    plotgen_parser.set_defaults(func=_plot_genomes)
+
+    plottherm_parser = subparsers.add_parser("plot-thermodynamics")
+    plottherm_parser.set_defaults(func=_plot_thermodynamics)
