@@ -10,8 +10,12 @@ from src.util.misc import get_rundir, get_statedir, repeat
 
 # TODO: Cell is not exported by ms
 # TODO: doublecheck mutations plot
-# TODO: could also show proteome similarity vs genome similarity
-# TODO: show NW identity vs Jaccard similarity at different k to find good k
+#       use different genomic similarity or distance measures
+#       also up to e.g. factor 1000
+#       also try out logit transformation or log(1- p) (going from 0 to 1), or log-log (also x)
+# TODO: could also show proteome similarity vs genome similarity in rug scatter
+# TODO: the genome distributions would better be boxplots
+#       because I expect unimodal and I am interested in the quantiles
 
 
 @repeat

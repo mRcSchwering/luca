@@ -1,3 +1,5 @@
+import math
+
 import matplotlib.patheffects as path_effects
 import numpy as np
 import pandas as pd
@@ -194,9 +196,11 @@ def cell_transcriptome(
                 rec["type"] = dom_type_map[type(dom)]  # type: ignore
                 dom_start = cds_start + dom.start
                 dom_end = cds_start + dom.end
-                records.append({**rec, "start": dom_start, "stop": min(dom_end, n)})
+                records.append({**rec, "start": min(dom_start, n), "stop": min(dom_end, n)})
 
-                if dom_end > n:
+                if dom_start > n:
+                    records.append({**rec, "start": dom_start % n, "stop": dom_end % n})
+                elif dom_end > n:
                     records.append({**rec, "start": 0, "stop": dom_end % n})
 
         # 3'-5'
@@ -243,17 +247,52 @@ def cell_transcriptome(
     )
 
 
-# TODO: a plot for all cell molecule distributions (e.g. as boxplots)
-#       and one for the selected cell, but include similar cells
-def cell_molecule_distributions(mol_2_conc: dict[str, float], w=6, h=0.3) -> ggplot:
-    df = pd.DataFrame({"m": m, "x": x} for m, x in mol_2_conc.items())
-    df["m"] = pd.Categorical(df["m"], categories=reversed(list(mol_2_conc)), ordered=True)
+def wrapped_densities(
+    bkg: dict[str, list[float]],
+    hlt: dict[str, dict[str, float]] | None = None,
+    xlab: str = "",
+    w=2.5,
+    h=1,
+    trans="identity",
+    ncol=4,
+    adjust: float = 1,
+) -> ggplot:
+    records = []
+    for mol, concs in bkg.items():
+        records.extend({"m": mol, "x": c} for c in concs)
+
+    df_bkg = pd.DataFrame.from_records(records)
+    df_bkg["m"] = pd.Categorical(df_bkg["m"], categories=list(bkg))
+
+    w = min(ncol, len(bkg)) * w
+    h = math.ceil(len(bkg) / ncol) * h
+    gg = (
+        ggplot(df_bkg, aes(x="x"))
+        + geom_density(color="gray", fill="gray", adjust=adjust, bounds=(0, float("inf")))
+        + scale_x_continuous(trans=trans)
+        + facet_wrap("m", ncol=ncol, scales="free")
+        + labs(x=xlab, color="cell")
+        + theme(axis_title_y=element_blank(), figure_size=(w, h))
+    )
+
+    if not xlab:
+        gg = gg + theme(axis_title_x=element_blank())
+
+    if not hlt:
+        return gg
+
+    records = []
+    for label, value in hlt.items():
+        for mol, conc in value.items():
+            records.append({"m": mol, "x": conc, "l": label})
+
+    df_hlt = pd.DataFrame.from_records(records)
+    df_hlt["m"] = pd.Categorical(df_hlt["m"], categories=list(bkg))
+
     return (
-        ggplot(df)
-        + geom_col(aes(x="m", y="x"))
-        + coord_flip()
-        + labs(y="concentration [mM]", x="molecule")
-        + theme(figure_size=(w, h * len(mol_2_conc)))
+        gg
+        + geom_vline(aes(xintercept="x", color="l"), df_hlt)
+        + theme(legend_position="bottom" if len(hlt) > 1 else "none")
     )
 
 

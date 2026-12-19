@@ -2,11 +2,14 @@ from argparse import ArgumentParser
 
 import numpy as np
 
+from src.chemistry import molecules
 from src.util import analysis, plotting
 from src.util.misc import load_world, save_ggplot
 
+_molnames = sorted(d.name for d in molecules)
 
-def _plot_cell_distros(label: str, bins: int, **_) -> None:
+
+def _plot_cell_distros(label: str, **_) -> None:
     world = load_world(label=label)
 
     alive: np.ndarray = world.cells.alive.numpy()
@@ -19,8 +22,8 @@ def _plot_cell_distros(label: str, bins: int, **_) -> None:
         "proteome size": proteins,
         "age [s]": ages,
     }
-    gg = plotting.hists(data=data, bins=bins)
-    save_ggplot(gg=gg, label=label, name="cell-distros.png")
+    gg = plotting.wrapped_densities(bkg=data, h=1.5, adjust=3)
+    save_ggplot(gg=gg, label=label, name="cells.png")
 
 
 def _plot_cell_similarities(label: str, **_) -> None:
@@ -47,55 +50,53 @@ def _plot_cell_similarities(label: str, **_) -> None:
     save_ggplot(gg=gg, label=label, name="cell-similarities.png")
 
 
-def _plot_mol_distros(label: str, age_breaks: list[int], mols: list[str], trans: str, **_) -> None:
-    breaks = [0] + [int(d) for d in age_breaks]
+def _plot_state_molecules(label: str, mols: list[str], **_) -> None:
     world = load_world(label=label)
     m2i = world.chemistry.molname_2_idx
 
-    alive: np.ndarray = world.cells.alive.numpy()
-    ages: np.ndarray = world.cells.ages[alive].numpy()
-    molecules: np.ndarray = world.cells.molecules[alive].numpy()
-    bins = np.digitize(ages, breaks)
-    labs = [
-        f"{breaks[i]}s - {breaks[i + 1]}s" if i < len(breaks) - 1 else f"> {breaks[-1]}s"
-        for i in range(len(breaks))
-    ]
+    cellmols = world.cells.molecules[world.cells.alive].numpy()
+    bkg = {m: cellmols[:, m2i[m]].tolist() for m in mols}
 
-    data: dict[str, dict[str, list[float]]] = {
-        l: {m: molecules[bins == i + 1, m2i[m]].tolist() for m in mols} for i, l in enumerate(labs)
-    }
-    gg = plotting.molconcs(data=data, trans=trans)
-    save_ggplot(gg=gg, label=label, name="molecule-distros.png")
+    gg = plotting.wrapped_densities(bkg=bkg, xlab="concentration [mM]", adjust=3)
+    save_ggplot(gg=gg, label=label, name="molecules.png")
 
 
 def _find_medioid(label: str, **_) -> None:
     world = load_world(label=label)
-    idxs: np.ndarray = world.cells.get_cell_idxs().numpy()
-    cells = [world.get_cell(by_idx=i) for i in idxs]
+    cell_idxs: np.ndarray = world.cells.get_cell_idxs().numpy()
+    cells = [world.get_cell(by_idx=i) for i in cell_idxs]
+
     genomes = [c.genome for c in cells]
     genkmers = [analysis.kmers(d) for d in genomes]
-    S = analysis.simmatrix(eles=genkmers, fun=analysis.jaccard)
-    idx = analysis.medioid(M=S, minimize=False)
-    print(f"Medioid index: {idx}")
+    G = analysis.simmatrix(eles=genkmers, fun=analysis.jaccard)
+    idx = analysis.medioid(M=G, minimize=False)
+    print(f"Genomic medioid index: {cell_idxs[idx]}")
+
+    proteomes = [analysis.proteinset(d) for d in cells]
+    P = analysis.simmatrix(eles=proteomes, fun=analysis.jaccard)
+    idx = analysis.medioid(M=P, minimize=False)
+    print(f"Proteomic medioid index: {cell_idxs[idx]}")
 
 
 def _plot_cell_transcriptome(label: str, cellidx: int, **_) -> None:
     world = load_world(label=label)
     cell = world.get_cell(by_idx=cellidx)
     gg = plotting.cell_transcriptome(cell=cell)
-    save_ggplot(gg=gg, label=label, name=f"cell-{cellidx}-transcriptome.png")
+    save_ggplot(gg=gg, label=f"{label}/cell-{cellidx}", name="transcriptome.png")
 
 
-def _plot_cell_molecule_distributions(label: str, cellidx: int, mols: list[str], **_) -> None:
+def _plot_cell_molecules(label: str, cellidx: int, mols: list[str], **_) -> None:
     world = load_world(label=label)
-    cell = world.get_cell(by_idx=cellidx)
-
-    cell = world.get_cell(by_idx=cellidx)
     m2i = world.chemistry.molname_2_idx
-    mol_2_conc = {d: float(cell.molecules[m2i[d]]) for d in mols}
 
-    gg = plotting.cell_molecule_distributions(mol_2_conc=mol_2_conc)
-    save_ggplot(gg=gg, label=label, name=f"cell-{cellidx}-molecule-distributions.png")
+    cell = world.get_cell(by_idx=cellidx)
+    hlt = {f"cell {cellidx}": {d: float(cell.molecules[m2i[d]]) for d in mols}}
+
+    cellmols = world.cells.molecules[world.cells.alive].numpy()
+    bkg = {m: cellmols[:, m2i[m]].tolist() for m in mols}
+
+    gg = plotting.wrapped_densities(bkg=bkg, hlt=hlt, xlab="concentration [mM]", adjust=3)
+    save_ggplot(gg=gg, label=f"{label}/cell-{cellidx}", name="molecules.png")
 
 
 def register(parser: ArgumentParser) -> None:
@@ -107,19 +108,16 @@ def register(parser: ArgumentParser) -> None:
     state_parser.add_argument("label", type=str)
     state_subparsers = state_parser.add_subparsers(required=True)
 
-    celldistros_parser = state_subparsers.add_parser("cell-distributions")
-    celldistros_parser.add_argument("--bins", type=int, default=10)
-    celldistros_parser.set_defaults(func=_plot_cell_distros)
+    statecells_parser = state_subparsers.add_parser("cells")
+    statecells_parser.set_defaults(func=_plot_cell_distros)
 
     cellsims_parser = state_subparsers.add_parser("cell-similarities")
     cellsims_parser.add_argument("--bins", type=int, default=10)
     cellsims_parser.set_defaults(func=_plot_cell_similarities)
 
-    moldistros_parser = state_subparsers.add_parser("molecule-distributions")
-    moldistros_parser.add_argument("--age-breaks", nargs="*", action="store", default=(50, 100))
-    moldistros_parser.add_argument("--mols", nargs="*", action="store", default=("ATP", "NADPH"))
-    moldistros_parser.add_argument("--trans", type=str, default="identity")
-    moldistros_parser.set_defaults(func=_plot_mol_distros)
+    statemols_parser = state_subparsers.add_parser("molecules")
+    statemols_parser.add_argument("--mols", nargs="*", action="store", default=_molnames)
+    statemols_parser.set_defaults(func=_plot_state_molecules)
 
     medioid_parser = state_subparsers.add_parser("medioid")
     medioid_parser.set_defaults(func=_find_medioid)
@@ -130,9 +128,9 @@ def register(parser: ArgumentParser) -> None:
     cell_parser.add_argument("cellidx", type=int)
     cell_subparsers = cell_parser.add_subparsers(required=True)
 
-    trnscrptm_parser = cell_subparsers.add_parser("transcriptome")
-    trnscrptm_parser.set_defaults(func=_plot_cell_transcriptome)
+    celltrns_parser: ArgumentParser = cell_subparsers.add_parser("transcriptome")
+    celltrns_parser.set_defaults(func=_plot_cell_transcriptome)
 
-    moldistro_parser = cell_subparsers.add_parser("moldistros")
-    moldistro_parser.add_argument("--mols", nargs="*", action="store", default=("ATP", "NADPH"))
-    moldistro_parser.set_defaults(func=_plot_cell_molecule_distributions)
+    cellmols_parser = cell_subparsers.add_parser("molecules")
+    cellmols_parser.add_argument("--mols", nargs="*", action="store", default=_molnames)
+    cellmols_parser.set_defaults(func=_plot_cell_molecules)

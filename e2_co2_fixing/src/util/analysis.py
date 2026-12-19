@@ -114,8 +114,3 @@ def medioid(M: np.ndarray, minimize: bool = True) -> int:
     """Get medioid from a distance or similarity matrix"""
     M = M.sum(axis=1)
     return int(M.argmin() if minimize else M.argmax())
-
-
-# genome size, proteome size, age
-
-# molecule distros für verschiedene cell ages binned
