@@ -27,6 +27,10 @@ class EnergyKiller:
         mask = torch.stack(masks).any(dim=0)
         exp.world.kill_cells(mask=mask)
 
+    @classmethod
+    def pdf(cls, x: float) -> float:
+        return float(x <= cls.e_min)
+
 
 class EnergyTaxer:
     """Tax cells ATP per protein"""
@@ -41,6 +45,10 @@ class EnergyTaxer:
         prot_bill = exp.world.cells.proteins * self.per_prot_cost
         exp.world.cells.molecules[:, self.i_atp] -= prot_bill
         exp.world.cells.molecules[:, self.i_atp].clamp_(0)
+
+    @classmethod
+    def tax(cls, x: float) -> float:
+        return x * cls.per_prot_cost
 
 
 class XReplicator:
@@ -69,6 +77,10 @@ class XReplicator:
         cell_molecules[divided, self.i_x].clamp_(0)
 
         return divided
+
+    @classmethod
+    def pdf(cls, x: float) -> float:
+        return float(x >= cls.x_cost)
 
 
 class CReplicator:
@@ -102,6 +114,10 @@ class CReplicator:
         divided = exp.world.divide_cells(mask=mask)
 
         return divided
+
+    @classmethod
+    def pdf(cls, x: float) -> float:
+        return cls.p_max * x / (x + cls.k_m)
 
 
 class MutatorKwargs(TypedDict, total=False):

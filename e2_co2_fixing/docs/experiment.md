@@ -20,9 +20,9 @@ A molecule species concentrated at 1&nbsp;mM in the medium would thus contain a 
 The plots below show what genome and proteome compositions can be expected.
 They are derived from random genomes of 1000 base pairs each.
 
-![random genomes](./imgs/0-genomes.png)
+![random genomes](./imgs/genomes.png)
 
-_**Proteome distributions** derived from random genomes of 1000 base paris. Numbers and bold dashed lines represent medians. Light dashed lines represent 10 and 90 percentiles._
+_**Genome compositions** Genome and proteome distributions derived from random genomes of 1000 base paris._
 
 ## Thermodynamics
 
@@ -30,9 +30,9 @@ The simulation plays out at 293&nbsp;K (about 20&nbsp;°C).
 Given the defined [chemistry](./chemistry.md) the plots below show what catalyzed reactions can be expected from random proteomes.
 They are derived from cells with random genomes of 1000 base pairs each.
 
-![reaction thermodynamics](./imgs/0-thermodynamics.png)
+![reaction thermodynamics](./imgs/thermodynamics.png)
 
-_**Reaction thermodynamics** Reaction Gibbs-free energy (left) and stoichiometry (right) distributions of enzymes and transporters derived from random genomes of 1000 base pairs. Numbers and bold dashed lines represent medians. Light dashed lines represent 10 and 90 percentiles._
+_**Reaction thermodynamics** Equilibrium constants (left) and stoichiometric coefficient (right) distributions of enzymes and transporters derived from random genomes of 1000 base pairs. Numbers and bold dashed lines represent medians. Light dashed lines represent 10 and 90 percentiles._
 
 
 ## Selection
@@ -46,7 +46,7 @@ The replication costs 5&nbsp;mM X and the descendant cells share all molecules (
 These events can happen every 10&nbsp;s.
 Finally, each protein is taxed with 0.01&nbsp;mM ATP per 10&nbsp;s.
 
-![selection](./imgs/0-selection.png)
+![selection](./imgs/selection.png)
 
 _**Selection functions** Functions that govern selection are per-protein ATP taxation (left), energy-dependent cell death (middle), and X-dependent or carbon-dependent cell replication (right). These events are evaluated every 10&nbsp;s_
 
@@ -75,14 +75,14 @@ Default rates generate roughly 0.003 mutations per generation in genomes of 1000
 In some experiments mutation rates are increased by a factor.
 This factor increases rates of all mutation mechanisms equally.
 
-![mutations](./imgs/0-mutations.png)
+![mutations](./imgs/mutations.png)
 
-_**Effect and genomic distances** Mutations in random genomes of 1000 base pairs. Shown are (from top to bottom) fraction of mutated genomes, Needleman-Wunsch identity, 9-mer Jaccard index (middle), and its derived average nucleotide identity (bottom) accumulated over generations at different mutation rates._
+_**Mutation rates** Mutations in random genomes of 1000 base pairs. Shown are fraction of mutated genomes (top), Needleman-Wunsch edit distance (middle), and 9-mer Jaccard distance (bottom) accumulated over generations at different mutation rates._
 
 The plot below shows how this affects the proteome.
 Here, genomic similarity is the Jaccard index of genome 9-mers and proteomic similarity is the Jaccard index of the distinct proteins encoded.
 The proteomic similarity doesn't consider kinetic parameters of catalytic or transporter domains and it doesn't consider regulatory domains.
 
-![proteomes](./imgs/0-proteomes.png)
+![proteomes](./imgs/proteomes.png)
 
-_**Genomic and proteomic similarities** Jaccard index of distinct proteins as proteomic similarity against Jaccard index of 9-mers as genomic similarity of increasingly mutated cells._
+_**Genomic and proteomic distances** Jaccard distance of distinct proteins as proteomic distance against Jaccard distance of 9-mers as genomic distance of increasingly mutated cells._

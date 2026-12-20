@@ -17,8 +17,7 @@ def timeseries(
     data: dict[str, dict[str, list[tuple[float, float]]]],
     xlab: str,
     collab: str,
-    w=8,
-    h=1.5,
+    figsize=(6, 3),
     trans="identity",
 ) -> ggplot:
     records = []
@@ -33,14 +32,14 @@ def timeseries(
     df["g"] = pd.Categorical(df["g"], categories=list(data))
     df["c"] = pd.Categorical(df["c"], categories=list(dict.fromkeys(cols)))
 
-    h = h * len(data)
     return (
         ggplot(df)
         + geom_line(aes(x="x", y="y", color="c"))
         + scale_y_continuous(trans=trans)
+        + scale_x_continuous(trans=trans)
         + labs(x=xlab, color=collab)
         + facet_grid("g ~ .", scales="free")
-        + theme(figure_size=(w, h), axis_title_y=element_blank())
+        + theme(figure_size=figsize, axis_title_y=element_blank())
     )
 
 
@@ -64,6 +63,27 @@ def mathfuns(
         + geom_line(aes(x="x", y="y", color="c"))
         + facet_wrap("w", scales="free", ncol=ncol)
         + labs(color=collab)
+        + theme(figure_size=figsize, axis_title=element_blank())
+    )
+
+
+def distros(
+    data: dict[str, list[float]], ncol=3, flip: bool = True, trans="identity", figsize=(8, 1.5)
+) -> ggplot:
+    records = []
+    for wrap, ys in data.items():
+        records.extend([{"w": wrap, "x": 1, "y": y} for y in ys])
+
+    df = pd.DataFrame.from_records(records)
+    df["w"] = pd.Categorical(df["w"], categories=list(data))
+
+    return (
+        ggplot(df, aes(x="x", y="y"))
+        + geom_violin(fill="gray", color="gray")
+        + geom_boxplot()
+        + scale_y_continuous(trans=trans)
+        + facet_wrap("w", ncol=ncol, scales="free")
+        + (coord_flip() if flip else None)
         + theme(figure_size=figsize, axis_title=element_blank())
     )
 
@@ -133,8 +153,7 @@ def rugscatter(
     y: list[float],
     xlab: str,
     ylab: str,
-    w=4,
-    h=4,
+    figsize=(4, 4),
     trans="identity",
     square: bool = False,
 ) -> ggplot:
@@ -146,7 +165,7 @@ def rugscatter(
         + scale_x_continuous(trans=trans)
         + scale_y_continuous(trans=trans)
         + labs(x=xlab, y=ylab)
-        + theme(figure_size=(w, h))
+        + theme(figure_size=figsize)
     )
 
     if not square:

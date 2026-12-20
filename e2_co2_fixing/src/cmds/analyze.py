@@ -1,15 +1,160 @@
 from argparse import ArgumentParser
 
+import magicsoup as ms
 import numpy as np
+import torch
 
 from src.chemistry import molecules
+from src.config import DEVICE, RUNSDIR
+from src.experiment import CReplicator, EnergyKiller, EnergyTaxer, Mutator, XReplicator
 from src.util import analysis, plotting
 from src.util.misc import load_world, save_ggplot
 
 _molnames = sorted(d.name for d in molecules)
 
 
-def _plot_cell_distros(label: str, **_) -> None:
+def _plot_selection(**_) -> None:
+    data: dict[str, dict[str, list[tuple[float, float]]]] = {
+        "ATP tax [mM]": {"proteins": [(x, EnergyTaxer.tax(x)) for x in range(1000)]},
+        "p(death)": {"energy [mM]": [(x / 1000, EnergyKiller.pdf(x / 1000)) for x in range(1000)]},
+        "p(replication)": {
+            "X [mM]": [(x / 1000, XReplicator.pdf(x / 1000)) for x in range(100_000)],
+            "carbon [mM]": [(x / 1000, CReplicator.pdf(x / 1000)) for x in range(100_000)],
+        },
+    }
+    gg = plotting.mathfuns(data=data, collab="dependency")
+    save_ggplot(gg=gg, name="selection.png")
+
+
+def _plot_genomes(**_) -> None:
+    world = ms.World.from_file(rundir=RUNSDIR, device=DEVICE)
+    n_cells = world.culture.N2
+    dom_size = world.cells.genomics.dom_size_nt
+
+    genomes = ms.StrArray.from_strings([ms.random_genome() for _ in range(n_cells)])
+    proteomes = world.cells.genomics.translate_genomes(genomes=genomes)
+
+    data = {"proteins/genome": [], "domains/protein": [], "coding bps/bp": []}
+    for genome, proteome in zip(genomes, proteomes):
+        n_prots = len(proteome)
+        data["proteins/genome"].append(n_prots)
+        if n_prots > 0:
+            n_doms = sum(len(d[0]) for d in proteome)
+            data["domains/protein"].append(n_doms / n_prots)
+            data["coding bps/bp"].append(n_doms * dom_size / len(genome))
+
+    gg = plotting.distros(data=data, figsize=(8, 1.5))
+    save_ggplot(gg=gg, name="genomes.png")
+
+
+def _plot_thermodynamics(**_) -> None:
+    world = ms.World.from_file(rundir=RUNSDIR, device=DEVICE)
+    n = min(world.culture.N2, 1000)
+
+    genomes = [ms.random_genome() for _ in range(n)]
+    idxs = world.spawn_cells(genomes=genomes)
+    is_prot = (world.cells._N_e[idxs] != 0).any(dim=2)
+
+    Ke = (world.cells._k_b[idxs] / world.cells._k_f[idxs])[is_prot]
+    kes = Ke.flatten().tolist()
+
+    Nb = world.cells._N_b[idxs][is_prot]
+    Nf = world.cells._N_f[idxs][is_prot]
+    ns = torch.cat([Nb, Nf]).flatten().tolist()
+
+    data: dict[str, list[float]] = {"Ke": kes, "coefficient": ns}
+    gg = plotting.hists(data=data, trans="log10", figsize=(4, 1))
+    save_ggplot(gg=gg, name="thermodynamics.png")
+
+
+def _plot_mutations(**_) -> None:
+    world = ms.World.from_file(rundir=RUNSDIR, device=DEVICE)
+    n = min(world.culture.N2, 1000)
+    n_gens = 1000
+    nth = n_gens // 100
+    factors = {"default": 1, "10x": 10, "100x": 100, "1000x": 1000}
+
+    data: dict[str, dict[str, list[tuple[float, float]]]] = {
+        "mutated": {k: [] for k in factors},
+        "NW-ED": {k: [] for k in factors},
+        "JD": {k: [] for k in factors},
+    }
+
+    for key, fact in factors.items():
+        mutator = Mutator(factor=fact)
+        orig_genomes = ms.StrArray.from_strings([ms.random_genome() for _ in range(n)])
+        genomes = ms.StrArray.from_strings([d for d in orig_genomes])
+        for gen_i in range(n_gens + 1):
+            idxs, mutated = mutator.mutator.mutate(genomes=genomes)
+            genomes[idxs] = mutated
+            if gen_i % nth == 0:
+                seqs_a = genomes.tolist()
+                seqs_b = orig_genomes.tolist()
+                seqs_a_kmers = [analysis.kmers(d) for d in seqs_a]
+                seqs_b_kmers = [analysis.kmers(d) for d in seqs_b]
+                jccs = [analysis.jaccard(a, b) for a, b in zip(seqs_a_kmers, seqs_b_kmers)]
+                anis = [analysis.ani_from_jaccard(d) for d in jccs]
+                nwids = [analysis.nwident(a, b) for a, b in zip(seqs_a, seqs_b)]
+                m = len(anis)
+                gen = gen_i + 1
+                data["mutated"][key].append((gen, sum(a != b for a, b in zip(seqs_a, seqs_b)) / n))
+                data["NW-ED"][key].append((gen, 1 - np.mean(nwids)))
+                data["JD"][key].append((gen, float("nan") if m < 1 else 1 - sum(jccs) / m))
+
+    gg = plotting.timeseries(
+        data=data, xlab="generation", collab="rate", trans="log10", figsize=(6, 4)
+    )
+    save_ggplot(gg=gg, name="mutations.png")
+
+
+def _plot_proteomes(**_) -> None:
+    world = ms.World.from_file(rundir=RUNSDIR, device=DEVICE)
+    n = 100
+    n_gens = 1000
+    fact = 300
+    nth = 5
+
+    mutator = Mutator(factor=fact)
+    array = ms.StrArray.from_strings([ms.random_genome() for _ in range(n)])
+
+    genomes = array.tolist()
+    idxs = world.spawn_cells(genomes=genomes).tolist()
+    cells = [world.get_cell(by_idx=i) for i in idxs]
+    saved_genomes = [[analysis.kmers(d) for d in genomes]]
+    saved_proteomes = [[analysis.proteinset(d) for d in cells]]
+    for gen_i in range(n_gens + 1):
+        if gen_i % nth == 0:
+            world.kill_cells()
+            idxs, mutated = mutator.mutator.mutate(genomes=array)
+            array[idxs] = mutated
+            genomes = array.tolist()
+            idxs = world.spawn_cells(genomes=genomes).tolist()
+            cells = [world.get_cell(by_idx=i) for i in idxs]
+            saved_genomes.append([analysis.kmers(d) for d in genomes])
+            saved_proteomes.append([analysis.proteinset(d) for d in cells])
+
+    gs = [
+        1 - analysis.jaccard(a, b)
+        for i in range(1, len(saved_genomes))
+        for a, b in zip(saved_genomes[0], saved_genomes[i])
+    ]
+
+    ps = [
+        1 - analysis.jaccard(a, b)
+        for i in range(1, len(saved_proteomes))
+        for a, b in zip(saved_proteomes[0], saved_proteomes[i])
+    ]
+
+    gg = plotting.rugscatter(
+        x=gs, y=ps, xlab="genomic distance", ylab="proteomic distance", figsize=(3, 3)
+    )
+    save_ggplot(gg=gg, name="proteomes.png")
+
+
+# state
+
+
+def _plot_state_cells(label: str, **_) -> None:
     world = load_world(label=label)
 
     alive: np.ndarray = world.cells.alive.numpy()
@@ -26,30 +171,6 @@ def _plot_cell_distros(label: str, **_) -> None:
     save_ggplot(gg=gg, label=label, name="cells.png")
 
 
-def _plot_cell_similarities(label: str, **_) -> None:
-    world = load_world(label=label)
-
-    idxs: np.ndarray = world.cells.get_cell_idxs().numpy()
-    cells = [world.get_cell(by_idx=i) for i in idxs]
-    genomes = [c.genome for c in cells]
-    genkmers = [analysis.kmers(d) for d in genomes]
-    proteomes = [{str(p) for p in c.proteome} for c in cells]
-
-    G = analysis.simmatrix(eles=genkmers, fun=analysis.jaccard)
-    P = analysis.simmatrix(eles=proteomes, fun=analysis.jaccard)
-    g = np.tril(G, k=1).flatten().tolist()
-    p = np.tril(P, k=1).flatten().tolist()
-
-    # TODO: k=9 is still quite large
-    #       9 is recommended for 1000bp, 8 is recommended for 500bp
-
-    # TODO: proteome strs are too specific
-    #       e.g. I could remove regularoty domains
-
-    gg = plotting.rugscatter(x=g, y=p, xlab="genomic similarity", ylab="proteomic similarity")
-    save_ggplot(gg=gg, label=label, name="cell-similarities.png")
-
-
 def _plot_state_molecules(label: str, mols: list[str], **_) -> None:
     world = load_world(label=label)
     m2i = world.chemistry.molname_2_idx
@@ -61,7 +182,7 @@ def _plot_state_molecules(label: str, mols: list[str], **_) -> None:
     save_ggplot(gg=gg, label=label, name="molecules.png")
 
 
-def _find_medioid(label: str, **_) -> None:
+def _find_state_medioid(label: str, **_) -> None:
     world = load_world(label=label)
     cell_idxs: np.ndarray = world.cells.get_cell_idxs().numpy()
     cells = [world.get_cell(by_idx=i) for i in cell_idxs]
@@ -76,6 +197,9 @@ def _find_medioid(label: str, **_) -> None:
     P = analysis.simmatrix(eles=proteomes, fun=analysis.jaccard)
     idx = analysis.medioid(M=P, minimize=False)
     print(f"Proteomic medioid index: {cell_idxs[idx]}")
+
+
+# cell
 
 
 def _plot_cell_transcriptome(label: str, cellidx: int, **_) -> None:
@@ -102,6 +226,21 @@ def _plot_cell_molecules(label: str, cellidx: int, mols: list[str], **_) -> None
 def register(parser: ArgumentParser) -> None:
     subparsers = parser.add_subparsers(required=True)
 
+    plotsel_parser = subparsers.add_parser("selection")
+    plotsel_parser.set_defaults(func=_plot_selection)
+
+    plotgen_parser = subparsers.add_parser("genomes")
+    plotgen_parser.set_defaults(func=_plot_genomes)
+
+    plottherm_parser = subparsers.add_parser("thermodynamics")
+    plottherm_parser.set_defaults(func=_plot_thermodynamics)
+
+    plotmut_parser = subparsers.add_parser("mutations")
+    plotmut_parser.set_defaults(func=_plot_mutations)
+
+    plotprot_parser = subparsers.add_parser("proteomes")
+    plotprot_parser.set_defaults(func=_plot_proteomes)
+
     # state
 
     state_parser = subparsers.add_parser("state")
@@ -109,18 +248,14 @@ def register(parser: ArgumentParser) -> None:
     state_subparsers = state_parser.add_subparsers(required=True)
 
     statecells_parser = state_subparsers.add_parser("cells")
-    statecells_parser.set_defaults(func=_plot_cell_distros)
-
-    cellsims_parser = state_subparsers.add_parser("cell-similarities")
-    cellsims_parser.add_argument("--bins", type=int, default=10)
-    cellsims_parser.set_defaults(func=_plot_cell_similarities)
+    statecells_parser.set_defaults(func=_plot_state_cells)
 
     statemols_parser = state_subparsers.add_parser("molecules")
     statemols_parser.add_argument("--mols", nargs="*", action="store", default=_molnames)
     statemols_parser.set_defaults(func=_plot_state_molecules)
 
-    medioid_parser = state_subparsers.add_parser("medioid")
-    medioid_parser.set_defaults(func=_find_medioid)
+    statemedioid_parser = state_subparsers.add_parser("medioid")
+    statemedioid_parser.set_defaults(func=_find_state_medioid)
 
     # cell
 
