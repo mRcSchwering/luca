@@ -124,30 +124,6 @@ def hists(data: dict[str, list[float]], bins=10, trans="identity", figsize=(8, 2
     )
 
 
-def molconcs(data: dict[str, dict[str, list[float]]], w=3, h=0.3, trans="identity") -> ggplot:
-    records = []
-    for bin, value in data.items():
-        for mol, concs in value.items():
-            for conc in concs:
-                records.append({"m": mol, "c": conc, "b": bin})
-
-    df = pd.DataFrame.from_records(records)
-    df["b"] = pd.Categorical(df["b"], categories=list(data), ordered=True)
-    df["m"] = pd.Categorical(df["m"], categories=reversed(list(value)), ordered=True)
-
-    w = len(data) * w
-    h = len(value) * h
-    return (
-        ggplot(df)
-        + geom_boxplot(aes(x="m", y="c"))
-        + scale_y_continuous(trans=trans)
-        + coord_flip()
-        + facet_grid(". ~ b")
-        + labs(y="concentration [mM]")
-        + theme(axis_title_y=element_blank(), figure_size=(w, h))
-    )
-
-
 def rugscatter(
     x: list[float],
     y: list[float],
@@ -172,6 +148,55 @@ def rugscatter(
         return gg
 
     return gg + coord_fixed(ratio=1, xlim=(0, 1), ylim=(0, 1)) + theme(aspect_ratio=1)
+
+
+def wrapped_densities(
+    bkg: dict[str, list[float]],
+    hlt: dict[str, dict[str, float]] | None = None,
+    xlab: str = "",
+    w=2.5,
+    h=1,
+    trans="identity",
+    ncol=4,
+    adjust: float = 1,
+) -> ggplot:
+    records = []
+    for mol, concs in bkg.items():
+        records.extend({"m": mol, "x": c} for c in concs)
+
+    df_bkg = pd.DataFrame.from_records(records)
+    df_bkg["m"] = pd.Categorical(df_bkg["m"], categories=list(bkg))
+
+    w = min(ncol, len(bkg)) * w
+    h = math.ceil(len(bkg) / ncol) * h
+    gg = (
+        ggplot(df_bkg, aes(x="x"))
+        + geom_density(color="gray", fill="gray", adjust=adjust, bounds=(0, float("inf")))
+        + scale_x_continuous(trans=trans)
+        + facet_wrap("m", ncol=ncol, scales="free")
+        + labs(x=xlab, color="cell")
+        + theme(axis_title_y=element_blank(), figure_size=(w, h))
+    )
+
+    if not xlab:
+        gg = gg + theme(axis_title_x=element_blank())
+
+    if not hlt:
+        return gg
+
+    records = []
+    for label, value in hlt.items():
+        for mol, conc in value.items():
+            records.append({"m": mol, "x": conc, "l": label})
+
+    df_hlt = pd.DataFrame.from_records(records)
+    df_hlt["m"] = pd.Categorical(df_hlt["m"], categories=list(bkg))
+
+    return (
+        gg
+        + geom_vline(aes(xintercept="x", color="l"), df_hlt)
+        + theme(legend_position="bottom" if len(hlt) > 1 else "none")
+    )
 
 
 def cell_transcriptome(
@@ -263,55 +288,6 @@ def cell_transcriptome(
         + theme(figure_size=(w, h * len(sizes) + 0.3))
         + theme(axis_title_x=element_blank(), axis_title_y=element_blank())
         + theme(legend_position="bottom", legend_title=element_blank(), legend_margin=10.0)
-    )
-
-
-def wrapped_densities(
-    bkg: dict[str, list[float]],
-    hlt: dict[str, dict[str, float]] | None = None,
-    xlab: str = "",
-    w=2.5,
-    h=1,
-    trans="identity",
-    ncol=4,
-    adjust: float = 1,
-) -> ggplot:
-    records = []
-    for mol, concs in bkg.items():
-        records.extend({"m": mol, "x": c} for c in concs)
-
-    df_bkg = pd.DataFrame.from_records(records)
-    df_bkg["m"] = pd.Categorical(df_bkg["m"], categories=list(bkg))
-
-    w = min(ncol, len(bkg)) * w
-    h = math.ceil(len(bkg) / ncol) * h
-    gg = (
-        ggplot(df_bkg, aes(x="x"))
-        + geom_density(color="gray", fill="gray", adjust=adjust, bounds=(0, float("inf")))
-        + scale_x_continuous(trans=trans)
-        + facet_wrap("m", ncol=ncol, scales="free")
-        + labs(x=xlab, color="cell")
-        + theme(axis_title_y=element_blank(), figure_size=(w, h))
-    )
-
-    if not xlab:
-        gg = gg + theme(axis_title_x=element_blank())
-
-    if not hlt:
-        return gg
-
-    records = []
-    for label, value in hlt.items():
-        for mol, conc in value.items():
-            records.append({"m": mol, "x": conc, "l": label})
-
-    df_hlt = pd.DataFrame.from_records(records)
-    df_hlt["m"] = pd.Categorical(df_hlt["m"], categories=list(bkg))
-
-    return (
-        gg
-        + geom_vline(aes(xintercept="x", color="l"), df_hlt)
-        + theme(legend_position="bottom" if len(hlt) > 1 else "none")
     )
 
 
