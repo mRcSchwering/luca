@@ -1,6 +1,6 @@
 import datetime as dt
 import json
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Generator, Iterable
 from contextlib import contextmanager
 from functools import wraps
 from pathlib import Path
@@ -8,6 +8,7 @@ from pathlib import Path
 import magicsoup as ms
 from plotnine import ggplot
 from tensorboard.backend.event_processing.event_accumulator import EventAccumulator, ScalarEvent
+from tensorboard.plugins.hparams import metadata as tensorboard_metadata
 
 from src.config import DEVICE, IMGSDIR, RUNSDIR
 
@@ -16,6 +17,11 @@ def get_rundir(name: str) -> Path:
     ts = dt.datetime.now(dt.UTC)
     name = f"{name}-{ts.strftime('%Y-%m-%dT%H:%M')}"
     return RUNSDIR / name
+
+
+def fmt_time(seconds: float) -> str:
+    """Format elapsed time in seconds as H:MM:SS"""
+    return str(dt.timedelta(seconds=seconds))
 
 
 def get_statedir(label: str) -> Path:
@@ -61,14 +67,41 @@ def save_ggplot(gg: ggplot, name: str, label: str | None = None) -> None:
 
 
 def write_hparams(rundir: Path, data: dict) -> None:
+    """Write hparams.json for a run"""
     (rundir / "hparams.json").write_text(json.dumps(data, indent=2))
 
 
-def read_scalar(logdir: Path, tag: str) -> list[ScalarEvent]:
+def read_scalar(rundir: Path, tag: str) -> list[ScalarEvent]:
     """Read scalar tag from tensorboard logs"""
-    ea = EventAccumulator(str(logdir))
+    ea = EventAccumulator(str(rundir), size_guidance={"scalars": 0})
     ea.Reload()
     return ea.Scalars(tag)
+
+
+def read_hparams(rundir: Path, scalars: Iterable[str] = ()) -> dict[str, float | str]:
+    """Read hparams with final scalar values from tensorboard logs"""
+    out = {}
+
+    ea = EventAccumulator(str(rundir), size_guidance={"scalars": 0})
+    ea.Reload()
+
+    # Hyperparameters
+    tag = "_hparams_/session_start_info"
+    if tag in ea.summary_metadata:
+        content = ea.SummaryMetadata(tag).plugin_data.content
+        info = tensorboard_metadata.parse_session_start_info_plugin_data(content)
+        for k, v in info.hparams.items():
+            out[k] = getattr(v, v.WhichOneof("kind"))  # number_value, string_value or bool_value
+
+    # Final value of each scalar metric
+    for scalar in scalars:
+        first = ea.Scalars(scalar)[0]
+        final = ea.Scalars(scalar)[-1]
+        out[scalar] = final.value
+        out["step"] = final.step
+        out["time"] = final.wall_time - first.wall_time
+
+    return out
 
 
 def print_markdown_table(

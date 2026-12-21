@@ -334,7 +334,7 @@ pathways = {
         Reaction([_G3P], 3 * [_X]),
     ],
     # 3-Hydroxypropionate Bicycle
-    "3HP": [
+    "3HPbc": [
         Reaction([_acetylCoA] + [_CO2] + [_ATP], [_malonylCoA] + [_ADP] + [_Pi]),
         Reaction(
             [_malonylCoA] + 3 * [_NADPH] + [_ATP], [_propionylCoA] + 3 * [_NADP] + [_AMP] + [_PPi]

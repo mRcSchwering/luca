@@ -58,7 +58,7 @@ def _batch_culture(
     if initstate in ["random"] + list(pathways):
         print(f"\nSpawning {initstate} cells")
         n_cells = int(0.5 * world.culture.map_size**2)
-        rundir = get_rundir(f"0-train-batch-{initstate}")
+        rundir = get_rundir(f"0-grow-batch-{initstate}")
 
         if initstate == "random":
             genomes = [ms.random_genome() for _ in range(n_cells)]
@@ -77,8 +77,8 @@ def _batch_culture(
     # from state
     else:
         print(f"Loading {initstate}")
-        num, rest = initstate.split("-train-batch-", maxsplit=1)
-        rundir = get_rundir(f"{int(num) + 1}-train-batch-{rest.split('-')[0]}")
+        num, rest = initstate.split("-grow-batch-", maxsplit=1)
+        rundir = get_rundir(f"{int(num) + 1}-grow-batch-{rest.split('-')[0]}")
         statedir = get_statedir(initstate)
         exp.load_state(statedir=statedir, only_world=True)
 
@@ -118,3 +118,7 @@ def register(parser: ArgumentParser) -> None:
     batch_parser.add_argument("--min-growth-rate-lag-time", type=int, default=10_000)
     batch_parser.add_argument("--n-repetitions", type=int, default=1)
     batch_parser.set_defaults(func=_batch_culture)
+
+
+# TODO: de-duplicate chemistry.md
+# TODO: rename "train-batch" to "grow-batch"

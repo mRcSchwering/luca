@@ -4,13 +4,14 @@ import magicsoup as ms
 import numpy as np
 import torch
 
-from src.chemistry import molecules
+from src.chemistry import molecules, pathways
 from src.config import DEVICE, RUNSDIR
 from src.experiment import CReplicator, EnergyKiller, EnergyTaxer, Mutator, XReplicator
 from src.util import analysis, plotting
-from src.util.misc import load_world, save_ggplot
+from src.util.misc import fmt_time, load_world, print_markdown_table, read_hparams, save_ggplot
 
 _molnames = sorted(d.name for d in molecules)
+_pathways = list(pathways)
 
 
 def _plot_selection(**_) -> None:
@@ -151,11 +152,50 @@ def _plot_proteomes(**_) -> None:
     save_ggplot(gg=gg, name="proteomes.png")
 
 
+# runs
+
+
+def _show_runs(initstates: str, **_) -> None:
+
+    records = []
+    for initstate in initstates:
+        runs = [
+            d
+            for d in RUNSDIR.glob("*")
+            if d.is_dir() and d.name.startswith(f"0-grow-batch-{initstate}-")
+        ]
+        for run in runs:
+            hparams = read_hparams(
+                rundir=run, scalars=["Cells/GrowthRate[1/h]", "Cells/Generation"]
+            )
+            records.append(
+                {
+                    "run": run.name,
+                    "mutation rate": f"{hparams['mutator-factor']:.0f}x",
+                    "final growth rate [1/h]": int(hparams["Cells/GrowthRate[1/h]"]),
+                    "simulated time": fmt_time(int(hparams["step"]) * 10),
+                    "wall time": fmt_time(float(int(hparams["time"]))),
+                    "generation": int(hparams["Cells/Generation"]),
+                    "success": "yes" if int(hparams["Cells/Generation"]) >= 200 else "",
+                }
+            )
+    print_markdown_table(records=records)
+
+
+# run
+
+
+def _plot_run(runlabel: str, **_) -> None:
+    # TODO: run summary plot of all scalars (maybe one for molecules, one for cells and others)
+    #       could add vlines for where a state was saved
+    pass
+
+
 # state
 
 
-def _plot_state_cells(label: str, **_) -> None:
-    world = load_world(label=label)
+def _plot_state_cells(statelabel: str, **_) -> None:
+    world = load_world(label=statelabel)
 
     alive: np.ndarray = world.cells.alive.numpy()
     genomes = world.cells.genomes[alive].tolist()
@@ -168,22 +208,25 @@ def _plot_state_cells(label: str, **_) -> None:
         "age [s]": ages,
     }
     gg = plotting.wrapped_densities(bkg=data, h=1.5, adjust=3)
-    save_ggplot(gg=gg, label=label, name="cells.png")
+    save_ggplot(gg=gg, label=statelabel, name="cells.png")
 
 
-def _plot_state_molecules(label: str, mols: list[str], **_) -> None:
-    world = load_world(label=label)
+def _plot_state_molecules(statelabel: str, mols: list[str], **_) -> None:
+    world = load_world(label=statelabel)
     m2i = world.chemistry.molname_2_idx
 
     cellmols = world.cells.molecules[world.cells.alive].numpy()
     bkg = {m: cellmols[:, m2i[m]].tolist() for m in mols}
 
     gg = plotting.wrapped_densities(bkg=bkg, xlab="concentration [mM]", adjust=3)
-    save_ggplot(gg=gg, label=label, name="molecules.png")
+    save_ggplot(gg=gg, label=statelabel, name="molecules.png")
 
 
-def _find_state_medioid(label: str, **_) -> None:
-    world = load_world(label=label)
+# TODO: state medioid is not enough
+#       needs clustering (so clustering plot) maybe with params for genomic or proteomic
+#       and decision which cell is medioid for each cluster
+def _find_state_medioid(statelabel: str, **_) -> None:
+    world = load_world(label=statelabel)
     cell_idxs: np.ndarray = world.cells.get_cell_idxs().numpy()
     cells = [world.get_cell(by_idx=i) for i in cell_idxs]
 
@@ -202,15 +245,15 @@ def _find_state_medioid(label: str, **_) -> None:
 # cell
 
 
-def _plot_cell_transcriptome(label: str, cellidx: int, **_) -> None:
-    world = load_world(label=label)
+def _plot_cell_transcriptome(statelabel: str, cellidx: int, **_) -> None:
+    world = load_world(label=statelabel)
     cell = world.get_cell(by_idx=cellidx)
     gg = plotting.cell_transcriptome(cell=cell)
-    save_ggplot(gg=gg, label=f"{label}/cell-{cellidx}", name="transcriptome.png")
+    save_ggplot(gg=gg, label=f"{statelabel}/cell-{cellidx}", name="transcriptome.png")
 
 
-def _plot_cell_molecules(label: str, cellidx: int, mols: list[str], **_) -> None:
-    world = load_world(label=label)
+def _plot_cell_molecules(statelabel: str, cellidx: int, mols: list[str], **_) -> None:
+    world = load_world(label=statelabel)
     m2i = world.chemistry.molname_2_idx
 
     cell = world.get_cell(by_idx=cellidx)
@@ -220,7 +263,7 @@ def _plot_cell_molecules(label: str, cellidx: int, mols: list[str], **_) -> None
     bkg = {m: cellmols[:, m2i[m]].tolist() for m in mols}
 
     gg = plotting.wrapped_densities(bkg=bkg, hlt=hlt, xlab="concentration [mM]", adjust=3)
-    save_ggplot(gg=gg, label=f"{label}/cell-{cellidx}", name="molecules.png")
+    save_ggplot(gg=gg, label=f"{statelabel}/cell-{cellidx}", name="molecules.png")
 
 
 def register(parser: ArgumentParser) -> None:
@@ -241,10 +284,22 @@ def register(parser: ArgumentParser) -> None:
     plotprot_parser = subparsers.add_parser("proteomes")
     plotprot_parser.set_defaults(func=_plot_proteomes)
 
+    # runs
+
+    runs_parser = subparsers.add_parser("runs")
+    runs_parser.add_argument("initstates", nargs="*", action="store", default=_pathways)
+    runs_parser.set_defaults(func=_show_runs)
+
+    # run
+
+    run_parser = subparsers.add_parser("run")
+    run_parser.add_argument("runlabel", type=str)
+    run_parser.set_defaults(func=_plot_run)
+
     # state
 
     state_parser = subparsers.add_parser("state")
-    state_parser.add_argument("label", type=str)
+    state_parser.add_argument("statelabel", type=str)
     state_subparsers = state_parser.add_subparsers(required=True)
 
     statecells_parser = state_subparsers.add_parser("cells")
