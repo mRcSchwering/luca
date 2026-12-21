@@ -199,42 +199,6 @@ class MediaWell(StateMixin):
             molmap[idx] = self.x_subs
 
 
-class GenomeEditorKwargs(TypedDict, total=False):
-    proteins: list[ms.ProteinSynthesizer]
-    progress_gt: float
-
-
-class GenomeEditor(StateMixin):
-    """Edit genomes once progress surpasses threshold"""
-
-    def __init__(
-        self,
-        world: ms.World,
-        proteins: list[ms.ProteinSynthesizer] | None = None,
-        progress_gt: float = 1.0,
-    ) -> None:
-        self.edited = False
-        self.progress_gt = progress_gt
-        self.synthesizer = ms.GenomeSynthesizer(world=world, proteins=proteins or [])
-
-    def __call__(self, exp: "Experiment") -> None:
-        if self.edited or exp.progress <= self.progress_gt:
-            return
-
-        alive = exp.world.cells.reconcile_host()
-        idxs = alive.nonzero()[0].tolist()
-
-        genomes = exp.world.cells.genomes.tolist()
-        for idx, genome in enumerate(genomes):
-            genomes[idx] = genome + self.synthesizer.generate()
-
-        exp.world.cells.update_genomes(
-            genomes=ms.StrArray.from_strings([genomes[d] for d in idxs]),
-            idxs=exp.world.idxtensor(idxs),
-        )
-        self.edited = True
-
-
 class ProgressorKwargs(TypedDict, total=False):
     target_gen: float
 
@@ -255,12 +219,17 @@ class GenerationProgressor(StateMixin):
         return min(1.0, average_gen / self.target_gen)
 
 
+class GrowthRateUpdaterKwargs(TypedDict, total=False):
+    alpha: float
+
+
 class GrowthRateUpdater(StateMixin):
     """Calculate growth rate per hour based on cell counts"""
 
-    def __init__(self, world: ms.World, t0: float) -> None:
+    def __init__(self, world: ms.World, t0: float, alpha=0.2) -> None:
         self.n0 = world.cells.get_n_cells()
         self.t0 = t0  # s
+        self.alpha = alpha
 
     def __call__(self, exp: "Experiment") -> float:
         n1 = exp.world.cells.get_n_cells()
@@ -273,7 +242,8 @@ class GrowthRateUpdater(StateMixin):
         value = math.log(n1 / self.n0) / dt  # 1/s
         self.n0 = n1
         self.t0 = exp.time
-        return value * 3600  # 1/h
+        value = value * 3600  # 1/h
+        return ses(x=value, s=exp.growth_rate, a=self.alpha)
 
 
 class Experiment(StateMixin):
@@ -287,12 +257,12 @@ class Experiment(StateMixin):
         passager_kwargs: PassagerKwargs | None = None,
         progressor_kwargs: ProgressorKwargs | None = None,
         mediawell_kwargs: MediaWellKwargs | None = None,
-        genomeeditor_kwargs: GenomeEditorKwargs | None = None,
+        grupdater_kwargs: GrowthRateUpdaterKwargs | None = None,
         mutator: Callable[["Experiment", torch.Tensor], None] | None = None,
         passager: Callable[["Experiment"], bool] | None = None,
         mediawell: Callable[["Experiment"], None] | None = None,
         progressor: Callable[["Experiment"], float] | None = None,
-        genomeeditor: Callable[["Experiment"], None] | None = None,
+        grupdater: GrowthRateUpdater | None = None,
     ) -> None:
         self.time = 0
         self.last_check_time = 0
@@ -307,8 +277,9 @@ class Experiment(StateMixin):
         self.passager = passager or Passager(**(passager_kwargs or {}))
         self.mediawell = mediawell or MediaWell(chem=world.chemistry, **(mediawell_kwargs or {}))
         self.progressor = progressor or GenerationProgressor(**(progressor_kwargs or {}))
-        self.genomeeditor = genomeeditor or GenomeEditor(world=world, **(genomeeditor_kwargs or {}))
-        self.grupdater = GrowthRateUpdater(world=world, t0=self.time)
+        self.grupdater = grupdater or GrowthRateUpdater(
+            world=world, t0=self.time, **(grupdater_kwargs or {})
+        )
         self.killers = [EnergyKiller(chem=world.chemistry)]
         self.taxers = [EnergyTaxer(chem=world.chemistry)]
         self.replicators = [XReplicator(chem=world.chemistry), CReplicator(chem=world.chemistry)]
@@ -333,13 +304,12 @@ class Experiment(StateMixin):
 
         if self.time - self.last_check_time >= self.check_interval:
             self.last_check_time = self.time
-            self.growth_rate = ses(x=self.grupdater(self), s=self.growth_rate)
+            self.growth_rate = self.grupdater(self)
             self.progress = self.progressor(self)
             if self.passager(self):
                 self.passage += 1
                 self.world.compact()
                 self.mediawell(self)
-                self.genomeeditor(self)
                 self.grupdater.n0 = self.world.cells.get_n_cells()
 
     def save_state(self, statedir: Path, only_world: bool = False) -> None:

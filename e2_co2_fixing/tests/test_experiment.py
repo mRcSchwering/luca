@@ -12,7 +12,6 @@ from src.experiment import (
     EnergyTaxer,
     Experiment,
     GenerationProgressor,
-    GenomeEditor,
     GrowthRateUpdater,
     MediaWell,
     Mutator,
@@ -31,7 +30,7 @@ def world() -> ms.World:
 
 @pytest.fixture
 def exp(world: ms.World) -> Experiment:
-    return Experiment(world=world)
+    return Experiment(world=world, grupdater_kwargs={"alpha": 1.0})
 
 
 def test_energy_killer(exp: Experiment) -> None:
@@ -196,30 +195,6 @@ def test_media_well(exp: Experiment) -> None:
     assert torch.allclose(molecule_map, expected)
 
 
-def test_genome_editor(exp: Experiment, monkeypatch: pytest.MonkeyPatch) -> None:
-    editor = GenomeEditor(world=exp.world, progress_gt=0.5)
-    update_calls = 0
-
-    def track_update(genomes: ms.StrArray, idxs: torch.Tensor) -> None:
-        nonlocal update_calls
-        update_calls += 1
-
-    monkeypatch.setattr(exp.world.cells, "update_genomes", track_update)
-
-    for progress in (0.4, 0.5):
-        exp.progress = progress
-        editor(exp)
-    assert update_calls == 0
-
-    exp.progress = 0.6
-    editor(exp)
-    assert update_calls == 1
-
-    exp.progress = 0.9
-    editor(exp)
-    assert update_calls == 1
-
-
 def test_generation_progressor(exp: Experiment) -> None:
     world = exp.world
     progressor = GenerationProgressor(target_gen=100)
@@ -243,7 +218,7 @@ def test_generation_progressor(exp: Experiment) -> None:
 def test_growth_rate_updater(exp: Experiment) -> None:
     world = exp.world
     n0 = world.cells.get_n_cells()
-    gru = GrowthRateUpdater(world=world, t0=0)
+    gru = GrowthRateUpdater(world=world, t0=0, alpha=1)
 
     # no cell growth after 10s
     exp.time = 10
@@ -295,7 +270,6 @@ def test_experiment_checks_periodically(exp: Experiment, monkeypatch: pytest.Mon
     exp.passager = lambda _: calls.append("passager") or next(passager_results)
     exp.world.compact = record("compact")
     exp.mediawell = record("mediawell")
-    exp.genomeeditor = record("genomeeditor")
     exp.grupdater = record("growth_rate_updater", 0.1)
     exp.progressor = record("progressor", 0.5)
 
@@ -318,7 +292,6 @@ def test_experiment_checks_periodically(exp: Experiment, monkeypatch: pytest.Mon
         "passager",  # Check whether passage is needed.
         "compact",  # Compact after a passage.
         "mediawell",  # Replenish medium after a passage.
-        "genomeeditor",  # Edit genomes after a passage.
         "advance",  # Advance to time 15; no check yet.
         "taxer",  # Apply energy costs.
         "killer",  # Remove cells below the energy threshold.

@@ -8,6 +8,7 @@ from src.experiment import Experiment
 from src.manager import Manager
 from src.util.misc import get_rundir, get_statedir, repeat
 
+# Magicsoup:
 # TODO: Cell is not exported by ms
 # TODO: doublecheck mutations plot
 #       use different genomic similarity or distance measures
