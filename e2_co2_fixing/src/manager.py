@@ -174,7 +174,6 @@ class Manager:
         hparams: dict,
         chem: ms.Chemistry,
         check_interval: int = 10,
-        max_steps: int = 100_000,
         checkpointer_kwargs: CheckpointerKwargs | None = None,
         monitor_kwargs: MonitorKwargs | None = None,
         stopper_kwargs: EarlyStopperKwargs | None = None,
@@ -187,7 +186,6 @@ class Manager:
         self.rundir = rundir
         self.hparams = hparams
         self.check_interval = check_interval
-        self.max_steps = max_steps
         self.stopper = stopper or EarlyStopper(**(stopper_kwargs or {}))
         self.checkpointer = checkpointer or Checkpointer(
             rundir=self.rundir, **(checkpointer_kwargs or {})
@@ -223,9 +221,6 @@ class Manager:
 
             if self.step % self.checkpointer.interval == 0:
                 self.checkpointer.save_state(exp=exp)
-
-            if self.step >= self.max_steps:
-                return False, "Reached maximum number of steps"
 
         self.checkpointer.save_state(exp=exp)
         log.info("Run complete")

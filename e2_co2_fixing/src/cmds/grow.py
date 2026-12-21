@@ -27,7 +27,6 @@ def _batch_culture(
     max_cell_age: float,
     max_time: int,
     min_confl: float,
-    max_steps: int,
     min_growth_rate: float,
     min_growth_rate_lag_time: int,
     suspension: bool,
@@ -40,7 +39,6 @@ def _batch_culture(
         "max-cell-age": max_cell_age,
         "max-trial-time": max_time,
         "min-trial-confl": min_confl,
-        "max-run-steps": max_steps,
         "suspension": suspension,
     }
 
@@ -89,7 +87,6 @@ def _batch_culture(
         rundir=rundir,
         hparams=hparams,
         chem=chemistry,
-        max_steps=max_steps,
         monitor_kwargs={"mols": chemistry.molecules},
         stopper_kwargs={
             "max_age": max_cell_age,
@@ -117,7 +114,6 @@ def register(parser: ArgumentParser) -> None:
     batch_parser.add_argument("--max-cell-age", type=float, default=1000.0)
     batch_parser.add_argument("--max-time", type=int, default=100_000)
     batch_parser.add_argument("--min-confl", type=float, default=0.01)
-    batch_parser.add_argument("--max-steps", type=int, default=1_000_000)
     batch_parser.add_argument("--min-growth-rate", type=float, default=1.0)
     batch_parser.add_argument("--min-growth-rate-lag-time", type=int, default=10_000)
     batch_parser.add_argument("--n-repetitions", type=int, default=1)
