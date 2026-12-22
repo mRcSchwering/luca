@@ -1,4 +1,5 @@
 import math
+from collections.abc import Iterable, Mapping, Sequence
 
 import matplotlib.patheffects as path_effects
 import numpy as np
@@ -39,6 +40,39 @@ def timeseries(
         + scale_x_continuous(trans=trans)
         + labs(x=xlab, color=collab)
         + facet_grid("g ~ .", scales="free")
+        + theme(figure_size=figsize, axis_title_y=element_blank())
+    )
+
+
+def wrapped_timeseries(
+    data: Mapping[str, Sequence[tuple[float, float]]],
+    xlab: str,
+    events: Iterable[float] = (),
+    ncol=3,
+    trans="identity",
+    figsize=(6, 3),
+    alpha=0.3,
+    sharex: bool = False,
+) -> ggplot:
+    records = []
+    for wrap, values in data.items():
+        for x, y in values:
+            records.append({"w": wrap, "x": x, "y": y})
+
+    df = pd.DataFrame.from_records(records)
+    df["w"] = pd.Categorical(df["w"], categories=list(data))
+
+    return (
+        ggplot(df, aes(x="x", y="y"))
+        + geom_line()
+        + geom_vline(xintercept=events, color="red", alpha=alpha, linetype="dashed")
+        + scale_y_continuous(trans=trans)
+        + (
+            facet_grid("w ~ .", scales="free")
+            if sharex
+            else facet_wrap("w", scales="free", ncol=ncol)
+        )
+        + labs(x=xlab)
         + theme(figure_size=figsize, axis_title_y=element_blank())
     )
 

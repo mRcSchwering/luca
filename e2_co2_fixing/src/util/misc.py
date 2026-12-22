@@ -47,9 +47,9 @@ def get_statedir(label: str) -> Path:
     return rundir / tag
 
 
-def load_world(label: str) -> ms.World:
+def load_state(run: str, state: str) -> ms.World:
     """Load world from state label and compact it"""
-    statedir = get_statedir(label)
+    statedir = RUNSDIR / run / state
     world = ms.World.from_file(rundir=RUNSDIR, device=DEVICE)
     world.load_state(statedir=statedir / "world")
     world.compact()
