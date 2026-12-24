@@ -1,12 +1,16 @@
 import math
 from collections.abc import Iterable, Mapping, Sequence
+from itertools import pairwise
 
 import matplotlib.patheffects as path_effects
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from magicsoup.biology import CatalyticDomain, Cell, RegulatoryDomain, TransporterDomain
+from matplotlib.figure import Figure
 from mizani.formatters import percent_format
 from plotnine import *  # pylint: disable=W0614,W0401
+from scipy.cluster.hierarchy import dendrogram, fcluster, is_valid_linkage
 
 _PE_WHITE_OUTLINE = [
     path_effects.Stroke(linewidth=3, foreground="white"),
@@ -322,6 +326,268 @@ def cell_transcriptome(
         + theme(figure_size=(w, h * len(sizes) + 0.3))
         + theme(axis_title_x=element_blank(), axis_title_y=element_blank())
         + theme(legend_position="bottom", legend_title=element_blank(), legend_margin=10.0)
+    )
+
+
+def clustering_cutoff_sweep(
+    cutoffs: Sequence[float],
+    silhouettes: Sequence[Mapping[str, Sequence[float]]],
+    cluster_sizes: Sequence[Mapping[str, int]],
+    figsize=(8, 6),
+) -> ggplot:
+    """Plot partition diagnostics across distance cutoffs.
+
+    For each cutoff, provide per-cluster silhouette values and sizes, keyed by cluster ID.
+    """
+    if len(cutoffs) == 0 or len(cutoffs) != len(silhouettes) or len(cutoffs) != len(cluster_sizes):
+        raise ValueError("cutoffs, silhouettes, and cluster_sizes must have equal nonzero lengths")
+    if any(not math.isfinite(cutoff) or cutoff < 0 for cutoff in cutoffs):
+        raise ValueError("cutoffs must be finite and nonnegative")
+    if any(right <= left for left, right in pairwise(cutoffs)):
+        raise ValueError("cutoffs must be in strictly increasing order")
+
+    n_cells: int | None = None
+    records: list[dict[str, object]] = []
+    cutoff_labels = [str(cutoff) for cutoff in cutoffs]
+    for cutoff_idx, (cutoff, silhouette_by_cluster, size_by_cluster) in enumerate(
+        zip(cutoffs, silhouettes, cluster_sizes)
+    ):
+        if not silhouette_by_cluster or silhouette_by_cluster.keys() != size_by_cluster.keys():
+            raise ValueError("each cutoff must have matching, nonempty cluster keys")
+
+        total_size = sum(size_by_cluster.values())
+        if any(size < 1 for size in size_by_cluster.values()):
+            raise ValueError("cluster sizes must be positive")
+        if n_cells is None:
+            n_cells = total_size
+        elif total_size != n_cells:
+            raise ValueError("cluster sizes must account for the same cells at every cutoff")
+
+        records.append(
+            {
+                "metric": "Number of clusters",
+                "cutoff": cutoff_labels[cutoff_idx],
+                "value": len(size_by_cluster),
+                "group": "count",
+            }
+        )
+        for cluster, scores in silhouette_by_cluster.items():
+            if len(scores) != size_by_cluster[cluster]:
+                raise ValueError("each cluster's silhouette count must match its size")
+            if any(not math.isfinite(score) or not -1 <= score <= 1 for score in scores):
+                raise ValueError("silhouette scores must be finite and between -1 and 1")
+            group = f"{cutoff_idx}:{cluster}"
+            records.extend(
+                {
+                    "metric": "Silhouette width",
+                    "cutoff": cutoff_labels[cutoff_idx],
+                    "value": score,
+                    "group": group,
+                }
+                for score in scores
+            )
+            records.append(
+                {
+                    "metric": "Cluster size",
+                    "cutoff": cutoff_labels[cutoff_idx],
+                    "value": size_by_cluster[cluster],
+                    "group": group,
+                }
+            )
+
+    df = pd.DataFrame.from_records(records)
+    df["cutoff"] = pd.Categorical(df["cutoff"], categories=cutoff_labels, ordered=True)
+    counts = df.loc[df["metric"] == "Number of clusters"]
+    silhouettes_df = df.loc[df["metric"] == "Silhouette width"]
+    sizes = df.loc[df["metric"] == "Cluster size"]
+    silhouette_means = (
+        silhouettes_df.groupby("cutoff", observed=False)["value"].mean().reset_index()
+    )
+
+    return (
+        ggplot(df)
+        + geom_line(
+            data=counts,
+            mapping=aes(x="cutoff", y="value", group=1),
+            inherit_aes=False,
+        )
+        + geom_point(
+            data=counts,
+            mapping=aes(x="cutoff", y="value"),
+            inherit_aes=False,
+        )
+        + geom_boxplot(
+            data=silhouettes_df,
+            mapping=aes(x="cutoff", y="value", group="group"),
+            position=position_dodge(width=0.8),
+            width=0.7,
+            outlier_alpha=0.2,
+            inherit_aes=False,
+        )
+        + geom_line(
+            data=silhouette_means,
+            mapping=aes(x="cutoff", y="value", group=1),
+            color="red",
+            linetype="dashed",
+            inherit_aes=False,
+        )
+        + geom_point(
+            data=silhouette_means,
+            mapping=aes(x="cutoff", y="value"),
+            color="red",
+            inherit_aes=False,
+        )
+        + geom_point(
+            data=sizes,
+            mapping=aes(x="cutoff", y="value", group="group"),
+            position=position_dodge(width=0.8),
+            alpha=0.6,
+            inherit_aes=False,
+        )
+        + facet_grid("metric ~ .", scales="free_y", space="free_y")
+        + labs(x="Distance cutoff", y=None)
+        + theme(figure_size=figsize)
+    )
+
+
+def clustering_stability(
+    coclustering: Sequence[Sequence[float]] | np.ndarray,
+    linkage_matrix: Sequence[Sequence[float]] | np.ndarray,
+    cutoff: float,
+    cell_labels: Sequence[str] | None = None,
+    figsize=(10, 6),
+) -> Figure:
+    """Plot a co-clustering heatmap beside its distance-cut dendrogram.
+
+    The co-clustering matrix and linkage must refer to the same cell order. Matrix values are
+    pairwise co-clustering frequencies between zero and one.
+    """
+    matrix = np.asarray(coclustering, dtype=float)
+    linkage = np.asarray(linkage_matrix, dtype=float)
+    if matrix.ndim != 2 or matrix.shape[0] != matrix.shape[1] or matrix.shape[0] < 2:
+        raise ValueError("coclustering must be a square matrix for at least two cells")
+    n_cells = matrix.shape[0]
+    if not np.isfinite(matrix).all() or np.any(matrix < 0) or np.any(matrix > 1):
+        raise ValueError("coclustering values must be finite and between 0 and 1")
+    if not np.allclose(matrix, matrix.T):
+        raise ValueError("coclustering must be symmetric")
+    if linkage.shape != (n_cells - 1, 4) or not is_valid_linkage(linkage):
+        raise ValueError("linkage_matrix must be a valid linkage for the coclustering cells")
+    if not math.isfinite(cutoff) or cutoff < 0:
+        raise ValueError("cutoff must be finite and nonnegative")
+    if cell_labels is not None and len(cell_labels) != n_cells:
+        raise ValueError("cell_labels must have one label per cell")
+
+    fig, (ax_heatmap, ax_dendrogram) = plt.subplots(
+        1,
+        2,
+        figsize=figsize,
+        gridspec_kw={"width_ratios": [1, 0.65]},
+        sharey=True,
+    )
+    tree = dendrogram(
+        linkage,
+        orientation="right",
+        no_labels=True,
+        color_threshold=cutoff,
+        above_threshold_color="dimgray",
+        ax=ax_dendrogram,
+    )
+    leaves = tree["leaves"]
+    ordered = matrix[np.ix_(leaves, leaves)]
+    extent = (0, 10 * n_cells, 0, 10 * n_cells)
+    image = ax_heatmap.imshow(
+        ordered,
+        origin="lower",
+        interpolation="nearest",
+        aspect="auto",
+        extent=extent,
+        vmin=0,
+        vmax=1,
+        cmap="magma",
+    )
+
+    ordered_clusters = fcluster(linkage, cutoff, criterion="distance")[leaves]
+    boundaries = [
+        10 * i for i in range(1, n_cells) if ordered_clusters[i] != ordered_clusters[i - 1]
+    ]
+    for boundary in boundaries:
+        ax_heatmap.axvline(boundary, color="white", linewidth=0.8)
+        ax_heatmap.axhline(boundary, color="white", linewidth=0.8)
+
+    labels = list(cell_labels) if cell_labels is not None else [str(i) for i in range(n_cells)]
+    if n_cells <= 40:
+        ordered_labels = [labels[i] for i in leaves]
+        centers = np.arange(n_cells) * 10 + 5
+        ax_heatmap.set_xticks(centers, ordered_labels, rotation=90)
+        ax_heatmap.set_yticks(centers, ordered_labels)
+    else:
+        ax_heatmap.set_xticks([])
+        ax_heatmap.set_yticks([])
+
+    max_distance = max(float(linkage[:, 2].max()), cutoff, 1e-9)
+    ax_dendrogram.axvline(cutoff, color="red", linestyle="--", linewidth=1)
+    ax_dendrogram.set_xlim(0, max_distance * 1.08)
+    ax_heatmap.set_ylim(0, 10 * n_cells)
+    ax_dendrogram.set_ylim(0, 10 * n_cells)
+    ax_heatmap.set_xlabel("Cell")
+    ax_heatmap.set_ylabel("Cell")
+    ax_dendrogram.set_xlabel("Average-linkage distance")
+    ax_dendrogram.tick_params(axis="y", left=False, labelleft=False)
+    fig.colorbar(image, ax=ax_heatmap, fraction=0.046, pad=0.04, label="Co-clustering frequency")
+    fig.tight_layout()
+    return fig
+
+
+def medoid_representativeness(
+    distances: Mapping[str, Mapping[str, float]],
+    medoids: Mapping[str, str],
+    figsize=(8, 3),
+) -> ggplot:
+    """Plot each member's distance to its cluster medoid.
+
+    ``distances`` maps each cluster to cell IDs and their distance from that cluster's medoid;
+    ``medoids`` maps each cluster to its medoid cell ID.
+    """
+    if not distances or distances.keys() != medoids.keys():
+        raise ValueError("distances and medoids must have the same nonempty cluster keys")
+
+    records = []
+    for cluster, cell_distances in distances.items():
+        if not cell_distances or medoids[cluster] not in cell_distances:
+            raise ValueError("each cluster must contain its specified medoid")
+        for cell, distance in cell_distances.items():
+            if not math.isfinite(distance) or distance < 0:
+                raise ValueError("medoid distances must be finite and nonnegative")
+            if cell == medoids[cluster] and not math.isclose(distance, 0):
+                raise ValueError("each medoid must have distance zero to itself")
+            records.append(
+                {
+                    "cluster": cluster,
+                    "distance": distance,
+                    "is_medoid": cell == medoids[cluster],
+                }
+            )
+
+    df = pd.DataFrame.from_records(records)
+    df["cluster"] = pd.Categorical(df["cluster"], categories=list(distances), ordered=True)
+    nonmedoids = df.loc[~df["is_medoid"]]
+    medoid_rows = df.loc[df["is_medoid"]]
+
+    return (
+        ggplot(df, aes(x="cluster", y="distance"))
+        + geom_violin(fill="gray", color="gray", trim=False)
+        + geom_boxplot(width=0.15, outlier_alpha=0)
+        + geom_jitter(data=nonmedoids, width=0.12, alpha=0.3, size=1, inherit_aes=True)
+        + geom_point(
+            data=medoid_rows,
+            color="red",
+            shape="D",
+            size=2.5,
+            inherit_aes=True,
+        )
+        + labs(x="Cluster", y="Jaccard distance to cluster medoid")
+        + theme(figure_size=figsize)
     )
 
 
