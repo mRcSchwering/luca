@@ -101,9 +101,8 @@ def _plot_mutations(**_) -> None:
                 seqs_a_kmers = [analysis.kmers(d) for d in seqs_a]
                 seqs_b_kmers = [analysis.kmers(d) for d in seqs_b]
                 jccs = [analysis.jaccard(a, b) for a, b in zip(seqs_a_kmers, seqs_b_kmers)]
-                anis = [analysis.ani_from_jaccard(d) for d in jccs]
                 nwids = [analysis.nwident(a, b) for a, b in zip(seqs_a, seqs_b)]
-                m = len(anis)
+                m = len(jccs)
                 gen = gen_i + 1
                 data["mutated"][key].append((gen, sum(a != b for a, b in zip(seqs_a, seqs_b)) / n))
                 data["NW-ED"][key].append((gen, 1 - np.mean(nwids)))
