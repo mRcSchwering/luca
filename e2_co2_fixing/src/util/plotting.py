@@ -330,72 +330,63 @@ def cell_transcriptome(
 
 
 def clustering_cutoff_sweep(
-    cutoffs: Sequence[float],
-    silhouettes: Sequence[Mapping[str, Sequence[float]]],
-    cluster_sizes: Sequence[Mapping[str, int]],
+    data: Sequence[tuple[float, tuple[Sequence[float], int]]],
     figsize=(8, 6),
 ) -> ggplot:
     """Plot partition diagnostics across distance cutoffs.
 
-    For each cutoff, provide per-cluster silhouette values and sizes, keyed by cluster ID.
+    Each item is a cutoff, a cluster's silhouette values, and that cluster's size. Repeat a
+    cutoff once for each cluster; cluster IDs are neither needed nor compared between cutoffs.
     """
-    if len(cutoffs) == 0 or len(cutoffs) != len(silhouettes) or len(cutoffs) != len(cluster_sizes):
-        raise ValueError("cutoffs, silhouettes, and cluster_sizes must have equal nonzero lengths")
-    if any(not math.isfinite(cutoff) or cutoff < 0 for cutoff in cutoffs):
+    if len(data) == 0:
+        raise ValueError("data must contain at least one cluster")
+    cutoffs = [cutoff for cutoff, _ in data]
+    unique_cutoffs = list(dict.fromkeys(cutoffs))
+    if any(not math.isfinite(cutoff) or cutoff < 0 for cutoff in unique_cutoffs):
         raise ValueError("cutoffs must be finite and nonnegative")
-    if any(right <= left for left, right in pairwise(cutoffs)):
-        raise ValueError("cutoffs must be in strictly increasing order")
+    if any(right <= left for left, right in pairwise(unique_cutoffs)):
+        raise ValueError("cutoffs must be in increasing order")
 
-    n_cells: int | None = None
     records: list[dict[str, object]] = []
-    cutoff_labels = [str(cutoff) for cutoff in cutoffs]
-    for cutoff_idx, (cutoff, silhouette_by_cluster, size_by_cluster) in enumerate(
-        zip(cutoffs, silhouettes, cluster_sizes)
-    ):
-        if not silhouette_by_cluster or silhouette_by_cluster.keys() != size_by_cluster.keys():
-            raise ValueError("each cutoff must have matching, nonempty cluster keys")
+    cluster_counts = {cutoff: 0 for cutoff in unique_cutoffs}
+    for cluster_idx, (cutoff, (scores, size)) in enumerate(data):
+        if size < 1 or len(scores) != size:
+            raise ValueError("each cluster's silhouette count must match its positive size")
+        if any(not math.isfinite(score) or not -1 <= score <= 1 for score in scores):
+            raise ValueError("silhouette scores must be finite and between -1 and 1")
 
-        total_size = sum(size_by_cluster.values())
-        if any(size < 1 for size in size_by_cluster.values()):
-            raise ValueError("cluster sizes must be positive")
-        if n_cells is None:
-            n_cells = total_size
-        elif total_size != n_cells:
-            raise ValueError("cluster sizes must account for the same cells at every cutoff")
-
+        cluster_counts[cutoff] += 1
+        group = f"cluster-{cluster_idx}"
+        records.extend(
+            {
+                "metric": "Silhouette width",
+                "cutoff": str(cutoff),
+                "value": score,
+                "group": group,
+            }
+            for score in scores
+        )
         records.append(
             {
-                "metric": "Number of clusters",
-                "cutoff": cutoff_labels[cutoff_idx],
-                "value": len(size_by_cluster),
-                "group": "count",
+                "metric": "Cluster size",
+                "cutoff": str(cutoff),
+                "value": size,
+                "group": group,
             }
         )
-        for cluster, scores in silhouette_by_cluster.items():
-            if len(scores) != size_by_cluster[cluster]:
-                raise ValueError("each cluster's silhouette count must match its size")
-            if any(not math.isfinite(score) or not -1 <= score <= 1 for score in scores):
-                raise ValueError("silhouette scores must be finite and between -1 and 1")
-            group = f"{cutoff_idx}:{cluster}"
-            records.extend(
-                {
-                    "metric": "Silhouette width",
-                    "cutoff": cutoff_labels[cutoff_idx],
-                    "value": score,
-                    "group": group,
-                }
-                for score in scores
-            )
-            records.append(
-                {
-                    "metric": "Cluster size",
-                    "cutoff": cutoff_labels[cutoff_idx],
-                    "value": size_by_cluster[cluster],
-                    "group": group,
-                }
-            )
+
+    records.extend(
+        {
+            "metric": "Number of clusters",
+            "cutoff": str(cutoff),
+            "value": count,
+            "group": "count",
+        }
+        for cutoff, count in cluster_counts.items()
+    )
 
     df = pd.DataFrame.from_records(records)
+    cutoff_labels = [str(cutoff) for cutoff in unique_cutoffs]
     df["cutoff"] = pd.Categorical(df["cutoff"], categories=cutoff_labels, ordered=True)
     counts = df.loc[df["metric"] == "Number of clusters"]
     silhouettes_df = df.loc[df["metric"] == "Silhouette width"]

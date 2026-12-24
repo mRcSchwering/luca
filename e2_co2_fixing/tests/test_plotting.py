@@ -14,12 +14,11 @@ from src.util.plotting import (
 
 def test_clustering_cutoff_sweep_renders() -> None:
     plot = clustering_cutoff_sweep(
-        cutoffs=[0.1, 0.2],
-        silhouettes=[
-            {"a": [0.8, 0.7], "b": [0.6, 0.5]},
-            {"a": [0.8, 0.7, 0.6, 0.5]},
+        data=[
+            (0.1, ([0.8, 0.7], 2)),
+            (0.1, ([0.6, 0.5], 2)),
+            (0.2, ([0.8, 0.7, 0.6, 0.5], 4)),
         ],
-        cluster_sizes=[{"a": 2, "b": 2}, {"a": 4}],
     )
 
     fig = plot.draw()
