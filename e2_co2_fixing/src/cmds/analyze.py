@@ -280,6 +280,29 @@ def _find_state_medioid(run: str, state: str, **_) -> None:
     print(f"Proteomic medioid index: {cell_idxs[idx]}")
 
 
+def _cluster_state_cells(run: str, state: str, **_) -> None:
+    cutoffs = [0.1, 0.3, 0.5, 0.8, 0.9]
+
+    world = load_state(run=run, state=state)
+    cell_idxs: np.ndarray = world.cells.get_cell_idxs().numpy()
+    cells = [world.get_cell(by_idx=i) for i in cell_idxs]
+
+    proteomes = [analysis.proteinset(d) for d in cells]
+    S = analysis.simmatrix(eles=proteomes, fun=analysis.jaccard)
+
+    D = 1 - S
+    tree = analysis.avglinkage(D=D)
+
+    data = []
+    for cutoff in cutoffs:
+        labels = analysis.fclust(tree=tree, cutoff=cutoff)
+        print(labels.shape, labels[:5], labels[-5:])
+        n_clsts = np.unique(labels[labels != 0]).shape[0]
+        n_singles = np.sum(labels == 0)
+
+    plotting.clustering_cutoff_sweep
+
+
 # cell
 
 
@@ -351,6 +374,9 @@ def register(parser: ArgumentParser) -> None:
 
     statemols_parser = state_subparsers.add_parser("molecules")
     statemols_parser.set_defaults(func=_plot_state_molecules)
+
+    stateclst_parser = state_subparsers.add_parser("cluster-cells")
+    stateclst_parser.set_defaults(func=_find_state_medioid)
 
     statemedioid_parser = state_subparsers.add_parser("medioid")
     statemedioid_parser.set_defaults(func=_find_state_medioid)

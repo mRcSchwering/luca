@@ -112,25 +112,15 @@ def simmatrix[T](eles: list[T], fun: Callable[[T, T], float]) -> np.ndarray:
     return out
 
 
-def hierarchical_cluster(
-    distance_matrix: np.ndarray,
-    cutoff: float,
-) -> tuple[np.ndarray, np.ndarray]:
-    """Cluster a square distance matrix with average linkage and cut it at ``cutoff``.
+def avglinkage(D: np.ndarray) -> np.ndarray:
+    """Compute average linkage matrix from distance matrix"""
+    condensed = squareform(D)
+    return linkage(condensed, method="average")
 
-    Returns the SciPy linkage matrix and a cluster label for each input row, in input order.
-    """
-    if not math.isfinite(cutoff) or cutoff < 0:
-        raise ValueError("cutoff must be finite and nonnegative")
 
-    n_cells = distance_matrix.shape[0]
-    if n_cells == 1:
-        return np.empty((0, 4)), np.ones(1, dtype=int)
-
-    condensed = squareform(distance_matrix)
-    tree = linkage(condensed, method="average")
-    labels = fcluster(tree, t=cutoff, criterion="distance")
-    return tree, labels
+def fclust(tree: np.ndarray, cutoff: float) -> np.ndarray:
+    """Flat clustering based on linkage matrix and cutoff. Returns labels"""
+    return fcluster(tree, t=cutoff, criterion="distance")
 
 
 def medioid(M: np.ndarray, minimize: bool = True) -> int:

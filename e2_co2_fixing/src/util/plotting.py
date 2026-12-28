@@ -1,6 +1,5 @@
 import math
 from collections.abc import Iterable, Mapping, Sequence
-from itertools import pairwise
 
 import matplotlib.patheffects as path_effects
 import matplotlib.pyplot as plt
@@ -336,16 +335,10 @@ def clustering_cutoff_sweep(
     """Plot partition diagnostics across distance cutoffs.
 
     Each item is a cutoff, a cluster's silhouette values, and that cluster's size. Repeat a
-    cutoff once for each cluster; cluster IDs are neither needed nor compared between cutoffs.
+    cutoff once for each cluster
     """
-    if len(data) == 0:
-        raise ValueError("data must contain at least one cluster")
     cutoffs = [cutoff for cutoff, _ in data]
     unique_cutoffs = list(dict.fromkeys(cutoffs))
-    if any(not math.isfinite(cutoff) or cutoff < 0 for cutoff in unique_cutoffs):
-        raise ValueError("cutoffs must be finite and nonnegative")
-    if any(right <= left for left, right in pairwise(unique_cutoffs)):
-        raise ValueError("cutoffs must be in increasing order")
 
     records: list[dict[str, object]] = []
     cluster_counts = {cutoff: 0 for cutoff in unique_cutoffs}
