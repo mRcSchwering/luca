@@ -280,8 +280,8 @@ def _find_state_medioid(run: str, state: str, **_) -> None:
     print(f"Proteomic medioid index: {cell_idxs[idx]}")
 
 
-def _cluster_state_cells(run: str, state: str, **_) -> None:
-    cutoffs = [0.1, 0.3, 0.5, 0.8, 0.9]
+def _find_state_clustering_cutoff(run: str, state: str, **_) -> None:
+    cutoffs = [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8]
 
     world = load_state(run=run, state=state)
     cell_idxs: np.ndarray = world.cells.get_cell_idxs().numpy()
@@ -295,12 +295,17 @@ def _cluster_state_cells(run: str, state: str, **_) -> None:
 
     data = []
     for cutoff in cutoffs:
-        labels = analysis.fclust(tree=tree, cutoff=cutoff)
-        print(labels.shape, labels[:5], labels[-5:])
-        n_clsts = np.unique(labels[labels != 0]).shape[0]
-        n_singles = np.sum(labels == 0)
+        labs = analysis.fclust(tree=tree, cutoff=cutoff)
+        sils = analysis.silhouettes(D=D, labels=labs)
+        clsts = np.unique(labs[labs != 0])
+        for clst in clsts.tolist():
+            n_cells = np.sum(labs == clst)
+            if n_cells > 1:
+                clst_sils = sils[(labs == clst)]
+                data.append((cutoff, (clst_sils, n_cells)))
 
-    plotting.clustering_cutoff_sweep
+    gg = plotting.clustering_cutoff_sweep(data=data)
+    save_ggplot(gg=gg, label=f"{run}/{state}", name="clustering-cutoff-sweep.png")
 
 
 # cell
@@ -375,8 +380,8 @@ def register(parser: ArgumentParser) -> None:
     statemols_parser = state_subparsers.add_parser("molecules")
     statemols_parser.set_defaults(func=_plot_state_molecules)
 
-    stateclst_parser = state_subparsers.add_parser("cluster-cells")
-    stateclst_parser.set_defaults(func=_find_state_medioid)
+    stateclst_parser = state_subparsers.add_parser("find-clustering-cutoff")
+    stateclst_parser.set_defaults(func=_find_state_clustering_cutoff)
 
     statemedioid_parser = state_subparsers.add_parser("medioid")
     statemedioid_parser.set_defaults(func=_find_state_medioid)

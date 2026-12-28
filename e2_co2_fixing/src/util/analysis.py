@@ -7,6 +7,7 @@ import numpy as np
 from magicsoup.biology import Cell
 from scipy.cluster.hierarchy import fcluster, linkage
 from scipy.spatial.distance import squareform
+from sklearn.metrics import silhouette_samples
 
 
 def revcompl(seq: str) -> str:
@@ -121,6 +122,13 @@ def avglinkage(D: np.ndarray) -> np.ndarray:
 def fclust(tree: np.ndarray, cutoff: float) -> np.ndarray:
     """Flat clustering based on linkage matrix and cutoff. Returns labels"""
     return fcluster(tree, t=cutoff, criterion="distance")
+
+
+def silhouettes(D: np.ndarray, labels: np.ndarray) -> np.ndarray:
+    """Compute each cell's silhouette width from a clustering and its distance matrix"""
+    if len(np.unique(labels)) < 2:
+        return np.full(D.shape[0], np.nan)
+    return silhouette_samples(D, labels, metric="precomputed")
 
 
 def medioid(M: np.ndarray, minimize: bool = True) -> int:

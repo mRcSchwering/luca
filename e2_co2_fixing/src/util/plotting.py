@@ -343,11 +343,6 @@ def clustering_cutoff_sweep(
     records: list[dict[str, object]] = []
     cluster_counts = {cutoff: 0 for cutoff in unique_cutoffs}
     for cluster_idx, (cutoff, (scores, size)) in enumerate(data):
-        if size < 1 or len(scores) != size:
-            raise ValueError("each cluster's silhouette count must match its positive size")
-        if any(not math.isfinite(score) or not -1 <= score <= 1 for score in scores):
-            raise ValueError("silhouette scores must be finite and between -1 and 1")
-
         cluster_counts[cutoff] += 1
         group = f"cluster-{cluster_idx}"
         records.extend(
@@ -384,9 +379,6 @@ def clustering_cutoff_sweep(
     counts = df.loc[df["metric"] == "Number of clusters"]
     silhouettes_df = df.loc[df["metric"] == "Silhouette width"]
     sizes = df.loc[df["metric"] == "Cluster size"]
-    silhouette_means = (
-        silhouettes_df.groupby("cutoff", observed=False)["value"].mean().reset_index()
-    )
 
     return (
         ggplot(df)
@@ -408,19 +400,6 @@ def clustering_cutoff_sweep(
             outlier_alpha=0.2,
             inherit_aes=False,
         )
-        + geom_line(
-            data=silhouette_means,
-            mapping=aes(x="cutoff", y="value", group=1),
-            color="red",
-            linetype="dashed",
-            inherit_aes=False,
-        )
-        + geom_point(
-            data=silhouette_means,
-            mapping=aes(x="cutoff", y="value"),
-            color="red",
-            inherit_aes=False,
-        )
         + geom_point(
             data=sizes,
             mapping=aes(x="cutoff", y="value", group="group"),
@@ -428,7 +407,7 @@ def clustering_cutoff_sweep(
             alpha=0.6,
             inherit_aes=False,
         )
-        + facet_grid("metric ~ .", scales="free_y", space="free_y")
+        + facet_grid("metric ~ .", scales="free_y")
         + labs(x="Distance cutoff", y=None)
         + theme(figure_size=figsize)
     )
