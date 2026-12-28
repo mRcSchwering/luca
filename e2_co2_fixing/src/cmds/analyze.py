@@ -1,11 +1,13 @@
+import json
 from argparse import ArgumentParser
 
 import magicsoup as ms
+import matplotlib.pyplot as plt
 import numpy as np
 import torch
 
 from src.chemistry import molecules, pathways
-from src.config import DEVICE, RUNSDIR
+from src.config import DEVICE, IMGSDIR, RUNSDIR
 from src.experiment import CReplicator, EnergyKiller, EnergyTaxer, Mutator, XReplicator
 from src.util import analysis, plotting
 from src.util.misc import (
@@ -281,7 +283,7 @@ def _find_state_medioid(run: str, state: str, **_) -> None:
 
 
 def _find_state_clustering_cutoff(run: str, state: str, **_) -> None:
-    cutoffs = [0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7]
+    cutoffs = [0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7]
 
     world = load_state(run=run, state=state)
     cell_idxs: np.ndarray = world.cells.get_cell_idxs().numpy()
@@ -296,6 +298,33 @@ def _find_state_clustering_cutoff(run: str, state: str, **_) -> None:
     data = {cutoff: analysis.fclust(tree=tree, cutoff=cutoff) for cutoff in cutoffs}
     gg = plotting.clustering_cutoff_sweep(data=data, distance_matrix=D)
     save_ggplot(gg=gg, label=f"{run}/{state}", name="clustering-cutoff-sweep.png")
+
+
+def _cluster_state_cells(run: str, state: str, cutoff: float, **_) -> None:
+    world = load_state(run=run, state=state)
+    cell_idxs: np.ndarray = world.cells.get_cell_idxs().numpy()
+    cells = [world.get_cell(by_idx=i) for i in cell_idxs]
+
+    proteomes = [analysis.proteinset(d) for d in cells]
+    S = analysis.simmatrix(eles=proteomes, fun=analysis.jaccard)
+
+    D = 1 - S
+    tree = analysis.avglinkage(D=D)
+    labels = analysis.fclust(tree=tree, cutoff=cutoff)
+
+    data = {
+        str(l): [int(cell_idxs[i]) for i, d in enumerate(labels) if d == l]
+        for l in np.unique(labels)
+    }
+    outdir = IMGSDIR / run / state
+    outdir.mkdir(parents=True, exist_ok=True)
+    (outdir / "clustering.json").write_text(json.dumps(data, indent=4))
+
+    fig = plotting.clustering_summary(
+        labels=labels, linkage_matrix=tree, cutoff=cutoff, figsize=(8, 4)
+    )
+    fig.savefig(outdir / "clustering.png", dpi=200)
+    plt.close(fig)
 
 
 # cell
@@ -370,8 +399,12 @@ def register(parser: ArgumentParser) -> None:
     statemols_parser = state_subparsers.add_parser("molecules")
     statemols_parser.set_defaults(func=_plot_state_molecules)
 
-    stateclst_parser = state_subparsers.add_parser("find-clustering-cutoff")
-    stateclst_parser.set_defaults(func=_find_state_clustering_cutoff)
+    statecutoff_parser = state_subparsers.add_parser("find-clustering-cutoff")
+    statecutoff_parser.set_defaults(func=_find_state_clustering_cutoff)
+
+    stateclst_parser = state_subparsers.add_parser("cluster")
+    stateclst_parser.add_argument("cutoff", type=float)
+    stateclst_parser.set_defaults(func=_cluster_state_cells)
 
     statemedioid_parser = state_subparsers.add_parser("medioid")
     statemedioid_parser.set_defaults(func=_find_state_medioid)

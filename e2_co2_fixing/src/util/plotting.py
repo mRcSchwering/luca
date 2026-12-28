@@ -9,7 +9,7 @@ from magicsoup.biology import CatalyticDomain, Cell, RegulatoryDomain, Transport
 from matplotlib.figure import Figure
 from mizani.formatters import percent_format
 from plotnine import *  # pylint: disable=W0614,W0401
-from scipy.cluster.hierarchy import dendrogram, fcluster, is_valid_linkage
+from scipy.cluster.hierarchy import dendrogram, is_valid_linkage
 
 from src.util import analysis
 
@@ -390,91 +390,66 @@ def clustering_cutoff_sweep(
     )
 
 
-def clustering_stability(
-    coclustering: Sequence[Sequence[float]] | np.ndarray,
+def clustering_summary(
+    labels: np.ndarray,
     linkage_matrix: Sequence[Sequence[float]] | np.ndarray,
     cutoff: float,
-    cell_labels: Sequence[str] | None = None,
-    figsize=(10, 6),
+    lastp: int = 30,
+    top_n_clusters: int = 10,
+    figsize=(9, 5),
 ) -> Figure:
-    """Plot a co-clustering heatmap beside its distance-cut dendrogram.
-
-    The co-clustering matrix and linkage must refer to the same cell order. Matrix values are
-    pairwise co-clustering frequencies between zero and one.
-    """
-    matrix = np.asarray(coclustering, dtype=float)
+    """Plot selected cluster sizes beside a truncated linkage dendrogram."""
     linkage = np.asarray(linkage_matrix, dtype=float)
-    if matrix.ndim != 2 or matrix.shape[0] != matrix.shape[1] or matrix.shape[0] < 2:
-        raise ValueError("coclustering must be a square matrix for at least two cells")
-    n_cells = matrix.shape[0]
-    if not np.isfinite(matrix).all() or np.any(matrix < 0) or np.any(matrix > 1):
-        raise ValueError("coclustering values must be finite and between 0 and 1")
-    if not np.allclose(matrix, matrix.T):
-        raise ValueError("coclustering must be symmetric")
-    if linkage.shape != (n_cells - 1, 4) or not is_valid_linkage(linkage):
-        raise ValueError("linkage_matrix must be a valid linkage for the coclustering cells")
+    if labels.ndim != 1 or len(labels) < 2:
+        raise ValueError("labels must contain at least two cell cluster labels")
+    if linkage.shape != (len(labels) - 1, 4) or not is_valid_linkage(linkage):
+        raise ValueError("linkage_matrix must be valid and correspond to labels")
     if not math.isfinite(cutoff) or cutoff < 0:
         raise ValueError("cutoff must be finite and nonnegative")
-    if cell_labels is not None and len(cell_labels) != n_cells:
-        raise ValueError("cell_labels must have one label per cell")
+    if lastp < 1:
+        raise ValueError("lastp must be at least one")
+    if top_n_clusters < 1:
+        raise ValueError("top_n_clusters must be at least one")
 
-    fig, (ax_heatmap, ax_dendrogram) = plt.subplots(
+    cluster_labels, sizes = np.unique(labels, return_counts=True)
+    order = np.lexsort((cluster_labels, -sizes))[:top_n_clusters]
+    fig, (ax_sizes, ax_dendrogram) = plt.subplots(
         1,
         2,
         figsize=figsize,
-        gridspec_kw={"width_ratios": [1, 0.65]},
-        sharey=True,
+        gridspec_kw={"width_ratios": [0.8, 1.2]},
     )
-    tree = dendrogram(
+
+    dendrogram(
         linkage,
+        truncate_mode="lastp",
+        p=lastp,
         orientation="right",
-        no_labels=True,
         color_threshold=cutoff,
         above_threshold_color="dimgray",
+        leaf_font_size=8,
         ax=ax_dendrogram,
     )
-    leaves = tree["leaves"]
-    ordered = matrix[np.ix_(leaves, leaves)]
-    extent = (0, 10 * n_cells, 0, 10 * n_cells)
-    image = ax_heatmap.imshow(
-        ordered,
-        origin="lower",
-        interpolation="nearest",
-        aspect="auto",
-        extent=extent,
-        vmin=0,
-        vmax=1,
-        cmap="magma",
+
+    positions = np.arange(len(order))
+    ax_sizes.barh(
+        positions,
+        sizes[order],
+        color="gray",
     )
+    ax_sizes.set_yticks(positions, [str(label) for label in cluster_labels[order]])
+    ax_sizes.invert_yaxis()
+    ax_sizes.set_xlabel("Number of cells")
+    ax_sizes.set_ylabel("Cluster")
+    ax_sizes.set_title("Cluster sizes")
+    ax_sizes.bar_label(ax_sizes.containers[0], padding=3)
 
-    ordered_clusters = fcluster(linkage, cutoff, criterion="distance")[leaves]
-    boundaries = [
-        10 * i for i in range(1, n_cells) if ordered_clusters[i] != ordered_clusters[i - 1]
-    ]
-    for boundary in boundaries:
-        ax_heatmap.axvline(boundary, color="white", linewidth=0.8)
-        ax_heatmap.axhline(boundary, color="white", linewidth=0.8)
-
-    labels = list(cell_labels) if cell_labels is not None else [str(i) for i in range(n_cells)]
-    if n_cells <= 40:
-        ordered_labels = [labels[i] for i in leaves]
-        centers = np.arange(n_cells) * 10 + 5
-        ax_heatmap.set_xticks(centers, ordered_labels, rotation=90)
-        ax_heatmap.set_yticks(centers, ordered_labels)
-    else:
-        ax_heatmap.set_xticks([])
-        ax_heatmap.set_yticks([])
-
-    max_distance = max(float(linkage[:, 2].max()), cutoff, 1e-9)
     ax_dendrogram.axvline(cutoff, color="red", linestyle="--", linewidth=1)
-    ax_dendrogram.set_xlim(0, max_distance * 1.08)
-    ax_heatmap.set_ylim(0, 10 * n_cells)
-    ax_dendrogram.set_ylim(0, 10 * n_cells)
-    ax_heatmap.set_xlabel("Cell")
-    ax_heatmap.set_ylabel("Cell")
     ax_dendrogram.set_xlabel("Average-linkage distance")
-    ax_dendrogram.tick_params(axis="y", left=False, labelleft=False)
-    fig.colorbar(image, ax=ax_heatmap, fraction=0.046, pad=0.04, label="Co-clustering frequency")
+    ax_dendrogram.set_title(f"Truncated dendrogram (lastp={lastp})")
+    for ax in (ax_sizes, ax_dendrogram):
+        for spine in ax.spines.values():
+            spine.set_visible(False)
     fig.tight_layout()
     return fig
 
