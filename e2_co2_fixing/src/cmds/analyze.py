@@ -281,7 +281,7 @@ def _find_state_medioid(run: str, state: str, **_) -> None:
 
 
 def _find_state_clustering_cutoff(run: str, state: str, **_) -> None:
-    cutoffs = [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8]
+    cutoffs = [0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7]
 
     world = load_state(run=run, state=state)
     cell_idxs: np.ndarray = world.cells.get_cell_idxs().numpy()
@@ -293,18 +293,8 @@ def _find_state_clustering_cutoff(run: str, state: str, **_) -> None:
     D = 1 - S
     tree = analysis.avglinkage(D=D)
 
-    data = []
-    for cutoff in cutoffs:
-        labs = analysis.fclust(tree=tree, cutoff=cutoff)
-        sils = analysis.silhouettes(D=D, labels=labs)
-        clsts = np.unique(labs[labs != 0])
-        for clst in clsts.tolist():
-            n_cells = np.sum(labs == clst)
-            if n_cells > 1:
-                clst_sils = sils[(labs == clst)]
-                data.append((cutoff, (clst_sils, n_cells)))
-
-    gg = plotting.clustering_cutoff_sweep(data=data)
+    data = {cutoff: analysis.fclust(tree=tree, cutoff=cutoff) for cutoff in cutoffs}
+    gg = plotting.clustering_cutoff_sweep(data=data, distance_matrix=D)
     save_ggplot(gg=gg, label=f"{run}/{state}", name="clustering-cutoff-sweep.png")
 
 

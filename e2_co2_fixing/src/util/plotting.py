@@ -11,6 +11,8 @@ from mizani.formatters import percent_format
 from plotnine import *  # pylint: disable=W0614,W0401
 from scipy.cluster.hierarchy import dendrogram, fcluster, is_valid_linkage
 
+from src.util import analysis
+
 _PE_WHITE_OUTLINE = [
     path_effects.Stroke(linewidth=3, foreground="white"),
     path_effects.Normal(),
@@ -329,87 +331,62 @@ def cell_transcriptome(
 
 
 def clustering_cutoff_sweep(
-    data: Sequence[tuple[float, tuple[Sequence[float], int]]],
+    data: Mapping[float, np.ndarray],
+    distance_matrix: np.ndarray,
+    sillab: str = "Silhouette width",
+    sizlab: str = "Cluster size",
+    ncllab: str = "Number of clusters",
+    xlab: str = "Distance cutoff",
     figsize=(8, 6),
 ) -> ggplot:
-    """Plot partition diagnostics across distance cutoffs.
-
-    Each item is a cutoff, a cluster's silhouette values, and that cluster's size. Repeat a
-    cutoff once for each cluster
-    """
-    cutoffs = [cutoff for cutoff, _ in data]
-    unique_cutoffs = list(dict.fromkeys(cutoffs))
-
+    """Plot cluster counts, silhouette distributions, and cluster sizes for each cutoff."""
+    cutoffs = list(data)
     records: list[dict[str, object]] = []
-    cluster_counts = {cutoff: 0 for cutoff in unique_cutoffs}
-    for cluster_idx, (cutoff, (scores, size)) in enumerate(data):
-        cluster_counts[cutoff] += 1
-        group = f"cluster-{cluster_idx}"
+    for cutoff, labels in data.items():
+        scores = analysis.silhouettes(distance_matrix, labels)
+        _, sizes = np.unique(labels, return_counts=True)
         records.extend(
             {
-                "metric": "Silhouette width",
+                "metric": sillab,
                 "cutoff": str(cutoff),
                 "value": score,
-                "group": group,
             }
             for score in scores
+            if np.isfinite(score)
+        )
+        records.extend(
+            {
+                "metric": sizlab,
+                "cutoff": str(cutoff),
+                "value": size,
+            }
+            for size in sizes
         )
         records.append(
             {
-                "metric": "Cluster size",
+                "metric": ncllab,
                 "cutoff": str(cutoff),
-                "value": size,
-                "group": group,
+                "value": len(sizes),
             }
         )
 
-    records.extend(
-        {
-            "metric": "Number of clusters",
-            "cutoff": str(cutoff),
-            "value": count,
-            "group": "count",
-        }
-        for cutoff, count in cluster_counts.items()
-    )
-
     df = pd.DataFrame.from_records(records)
-    cutoff_labels = [str(cutoff) for cutoff in unique_cutoffs]
+    cutoff_labels = [str(cutoff) for cutoff in cutoffs]
     df["cutoff"] = pd.Categorical(df["cutoff"], categories=cutoff_labels, ordered=True)
-    counts = df.loc[df["metric"] == "Number of clusters"]
-    silhouettes_df = df.loc[df["metric"] == "Silhouette width"]
-    sizes = df.loc[df["metric"] == "Cluster size"]
+    df["metric"] = pd.Categorical(df["metric"], categories=[ncllab, sizlab, sillab])
+    counts = df.loc[df["metric"] == ncllab]
+    silhouettes = df.loc[df["metric"] == sillab]
+    sizes = df.loc[df["metric"] == sizlab]
 
     return (
-        ggplot(df)
-        + geom_line(
-            data=counts,
-            mapping=aes(x="cutoff", y="value", group=1),
-            inherit_aes=False,
-        )
-        + geom_point(
-            data=counts,
-            mapping=aes(x="cutoff", y="value"),
-            inherit_aes=False,
-        )
-        + geom_boxplot(
-            data=silhouettes_df,
-            mapping=aes(x="cutoff", y="value", group="group"),
-            position=position_dodge(width=0.8),
-            width=0.7,
-            outlier_alpha=0.2,
-            inherit_aes=False,
-        )
-        + geom_point(
-            data=sizes,
-            mapping=aes(x="cutoff", y="value", group="group"),
-            position=position_dodge(width=0.8),
-            alpha=0.6,
-            inherit_aes=False,
-        )
-        + facet_grid("metric ~ .", scales="free_y")
-        + labs(x="Distance cutoff", y=None)
-        + theme(figure_size=figsize)
+        ggplot(df, aes(x="cutoff", y="value"))
+        + geom_line(data=counts, mapping=aes(group=1))
+        + geom_point(data=counts)
+        + geom_boxplot(data=silhouettes, width=0.7, outlier_alpha=0.2)
+        + geom_jitter(data=sizes, width=0.06, height=0, alpha=0.6)
+        + facet_grid("metric ~ .", scales="free_y", space={"y": [1, 1, 2], "x": [1]})
+        + labs(x=xlab)
+        + theme(figure_size=figsize, axis_title_y=element_blank())
     )
 
 

@@ -126,8 +126,11 @@ def fclust(tree: np.ndarray, cutoff: float) -> np.ndarray:
 
 def silhouettes(D: np.ndarray, labels: np.ndarray) -> np.ndarray:
     """Compute each cell's silhouette width from a clustering and its distance matrix"""
-    if len(np.unique(labels)) < 2:
+    n_clusters = len(np.unique(labels))
+    if n_clusters < 2:
         return np.full(D.shape[0], np.nan)
+    if n_clusters == len(labels):
+        return np.zeros(D.shape[0])
     return silhouette_samples(D, labels, metric="precomputed")
 
 
