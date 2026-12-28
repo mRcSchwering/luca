@@ -9,7 +9,7 @@ from magicsoup.biology import CatalyticDomain, Cell, RegulatoryDomain, Transport
 from matplotlib.figure import Figure
 from mizani.formatters import percent_format
 from plotnine import *  # pylint: disable=W0614,W0401
-from scipy.cluster.hierarchy import dendrogram, is_valid_linkage
+from scipy.cluster.hierarchy import dendrogram
 
 from src.util import analysis
 
@@ -339,7 +339,6 @@ def clustering_cutoff_sweep(
     xlab: str = "Distance cutoff",
     figsize=(8, 6),
 ) -> ggplot:
-    """Plot cluster counts, silhouette distributions, and cluster sizes for each cutoff."""
     cutoffs = list(data)
     records: list[dict[str, object]] = []
     for cutoff, labels in data.items():
@@ -398,19 +397,7 @@ def clustering_summary(
     top_n_clusters: int = 10,
     figsize=(9, 5),
 ) -> Figure:
-    """Plot selected cluster sizes beside a truncated linkage dendrogram."""
     linkage = np.asarray(linkage_matrix, dtype=float)
-    if labels.ndim != 1 or len(labels) < 2:
-        raise ValueError("labels must contain at least two cell cluster labels")
-    if linkage.shape != (len(labels) - 1, 4) or not is_valid_linkage(linkage):
-        raise ValueError("linkage_matrix must be valid and correspond to labels")
-    if not math.isfinite(cutoff) or cutoff < 0:
-        raise ValueError("cutoff must be finite and nonnegative")
-    if lastp < 1:
-        raise ValueError("lastp must be at least one")
-    if top_n_clusters < 1:
-        raise ValueError("top_n_clusters must be at least one")
-
     cluster_labels, sizes = np.unique(labels, return_counts=True)
     order = np.lexsort((cluster_labels, -sizes))[:top_n_clusters]
     fig, (ax_sizes, ax_dendrogram) = plt.subplots(
