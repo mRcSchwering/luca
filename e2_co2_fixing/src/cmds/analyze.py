@@ -301,6 +301,7 @@ def _find_state_clustering_cutoff(run: str, state: str, **_) -> None:
 
 
 def _cluster_state_cells(run: str, state: str, cutoff: float, **_) -> None:
+    outdir = IMGSDIR / run / state
     world = load_state(run=run, state=state)
     cell_idxs: np.ndarray = world.cells.get_cell_idxs().numpy()
     cells = [world.get_cell(by_idx=i) for i in cell_idxs]
@@ -312,19 +313,25 @@ def _cluster_state_cells(run: str, state: str, cutoff: float, **_) -> None:
     tree = analysis.avglinkage(D=D)
     labels = analysis.fclust(tree=tree, cutoff=cutoff)
 
-    data = {
-        str(l): [int(cell_idxs[i]) for i, d in enumerate(labels) if d == l]
-        for l in np.unique(labels)
-    }
-    outdir = IMGSDIR / run / state
     outdir.mkdir(parents=True, exist_ok=True)
-    (outdir / "clustering.json").write_text(json.dumps(data, indent=4))
-
     fig = plotting.clustering_summary(
         labels=labels, linkage_matrix=tree, cutoff=cutoff, figsize=(8, 4)
     )
     fig.savefig(outdir / "clustering.png", dpi=200)
     plt.close(fig)
+
+    data = {}
+    for label in np.unique(labels):
+        members = [i for i, d in enumerate(labels) if d == label]
+        medioid = members[analysis.medioid(D[members, members])]
+        data[label] = {"cells": [cell_idxs[i] for i in members], "medioid": cell_idxs[medioid]}
+        n = len(members)
+        print(f"Cluster {label}: {n:,} cells, medioid: {data['medioid']}")
+        if n > 1:
+            dsts = D[[i for i in members], medioid]
+            # TODO: silhouettes?
+
+    (outdir / "clustering.json").write_text(json.dumps(data, indent=4))
 
 
 # cell

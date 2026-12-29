@@ -441,58 +441,6 @@ def clustering_summary(
     return fig
 
 
-def medoid_representativeness(
-    distances: Mapping[str, Mapping[str, float]],
-    medoids: Mapping[str, str],
-    figsize=(8, 3),
-) -> ggplot:
-    """Plot each member's distance to its cluster medoid.
-
-    ``distances`` maps each cluster to cell IDs and their distance from that cluster's medoid;
-    ``medoids`` maps each cluster to its medoid cell ID.
-    """
-    if not distances or distances.keys() != medoids.keys():
-        raise ValueError("distances and medoids must have the same nonempty cluster keys")
-
-    records = []
-    for cluster, cell_distances in distances.items():
-        if not cell_distances or medoids[cluster] not in cell_distances:
-            raise ValueError("each cluster must contain its specified medoid")
-        for cell, distance in cell_distances.items():
-            if not math.isfinite(distance) or distance < 0:
-                raise ValueError("medoid distances must be finite and nonnegative")
-            if cell == medoids[cluster] and not math.isclose(distance, 0):
-                raise ValueError("each medoid must have distance zero to itself")
-            records.append(
-                {
-                    "cluster": cluster,
-                    "distance": distance,
-                    "is_medoid": cell == medoids[cluster],
-                }
-            )
-
-    df = pd.DataFrame.from_records(records)
-    df["cluster"] = pd.Categorical(df["cluster"], categories=list(distances), ordered=True)
-    nonmedoids = df.loc[~df["is_medoid"]]
-    medoid_rows = df.loc[df["is_medoid"]]
-
-    return (
-        ggplot(df, aes(x="cluster", y="distance"))
-        + geom_violin(fill="gray", color="gray", trim=False)
-        + geom_boxplot(width=0.15, outlier_alpha=0)
-        + geom_jitter(data=nonmedoids, width=0.12, alpha=0.3, size=1, inherit_aes=True)
-        + geom_point(
-            data=medoid_rows,
-            color="red",
-            shape="D",
-            size=2.5,
-            inherit_aes=True,
-        )
-        + labs(x="Cluster", y="Jaccard distance to cluster medoid")
-        + theme(figure_size=figsize)
-    )
-
-
 # def plot_cellmap(
 #     df: pd.DataFrame,
 #     l: str,
