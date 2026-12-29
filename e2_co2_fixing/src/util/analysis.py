@@ -162,7 +162,19 @@ def silhouettes(
     return s
 
 
-def medioid(M: np.ndarray, minimize: bool = True) -> int:
-    """Get medioid from a distance or similarity matrix"""
-    M = M.sum(axis=1)
-    return int(M.argmin() if minimize else M.argmax())
+def medoids(D: np.ndarray, labels: np.ndarray) -> np.ndarray:
+    """Return each cluster's medoid row index, ordered by sorted cluster label."""
+    indices = []
+    for cluster in np.unique(labels):
+        members = np.flatnonzero(labels == cluster)
+        indices.append(members[np.argmin(D[np.ix_(members, members)].sum(axis=1))])
+    return np.array(indices, dtype=int)
+
+
+def medoiddists(D: np.ndarray, labels: np.ndarray, medoids: np.ndarray) -> np.ndarray:
+    """Return each element's distance to its cluster medoid.
+
+    Medoid indices must be ordered by sorted unique cluster label, as returned by ``medoids``.
+    """
+    cluster_indices = np.searchsorted(np.unique(labels), labels)
+    return D[np.arange(len(labels)), medoids[cluster_indices]]

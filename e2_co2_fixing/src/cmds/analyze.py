@@ -262,27 +262,7 @@ def _plot_state_molecules(run: str, state: str, **_) -> None:
     save_ggplot(gg=gg, label=f"{run}/{state}", name="molecules.png")
 
 
-# TODO: state medioid is not enough
-#       needs clustering (so clustering plot) maybe with params for genomic or proteomic
-#       and decision which cell is medioid for each cluster
-def _find_state_medioid(run: str, state: str, **_) -> None:
-    world = load_state(run=run, state=state)
-    cell_idxs: np.ndarray = world.cells.get_cell_idxs().numpy()
-    cells = [world.get_cell(by_idx=i) for i in cell_idxs]
-
-    genomes = [c.genome for c in cells]
-    genkmers = [analysis.kmers(d) for d in genomes]
-    G = analysis.simmatrix(eles=genkmers, fun=analysis.jaccard)
-    idx = analysis.medioid(M=G, minimize=False)
-    print(f"Genomic medioid index: {cell_idxs[idx]}")
-
-    proteomes = [analysis.proteinset(d) for d in cells]
-    P = analysis.simmatrix(eles=proteomes, fun=analysis.jaccard)
-    idx = analysis.medioid(M=P, minimize=False)
-    print(f"Proteomic medioid index: {cell_idxs[idx]}")
-
-
-def _find_state_clustering_cutoff(run: str, state: str, **_) -> None:
+def _find_state_clustering(run: str, state: str, **_) -> None:
     cutoffs = [0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7]
 
     world = load_state(run=run, state=state)
@@ -295,12 +275,28 @@ def _find_state_clustering_cutoff(run: str, state: str, **_) -> None:
     D = 1 - S
     tree = analysis.avglinkage(D=D)
 
-    data = {cutoff: analysis.fclust(tree=tree, cutoff=cutoff) for cutoff in cutoffs}
-    gg = plotting.clustering_cutoff_sweep(data=data, distance_matrix=D)
-    save_ggplot(gg=gg, label=f"{run}/{state}", name="clustering-cutoff-sweep.png")
+    data: dict[str, dict[str, list[float]]] = {
+        "number of clusters": {},
+        "cluster size": {},
+        "medoid distance": {},
+        "medoid silhouette": {},
+    }
+    for cutoff in cutoffs:
+        labels = analysis.fclust(tree=tree, cutoff=cutoff)
+        clsts = np.unique(labels)
+        medoids = analysis.medoids(D=D, labels=labels)
+        distances = analysis.medoiddists(D=D, labels=labels, medoids=medoids)
+        silhouettes = analysis.silhouettes(D=D, labels=labels, medoids=medoids)
+        data["number of clusters"][str(cutoff)] = [len(clsts)]
+        data["cluster size"][str(cutoff)] = [np.sum(labels == c) for c in clsts]
+        data["medoid distance"][str(cutoff)] = distances.tolist()
+        data["medoid silhouette"][str(cutoff)] = silhouettes.tolist()
+
+    gg = plotting.distro_series(data=data, xlab="distance cutoff", figsize=(8, 6))
+    save_ggplot(gg=gg, label=f"{run}/{state}", name="clustering-cutoff.png")
 
 
-def _cluster_state_cells(run: str, state: str, cutoff: float, **_) -> None:
+def _cluster_state_cells(run: str, state: str, cutoff: float, min_size: int, **_) -> None:
     outdir = IMGSDIR / run / state
     world = load_state(run=run, state=state)
     cell_idxs: np.ndarray = world.cells.get_cell_idxs().numpy()
@@ -313,28 +309,35 @@ def _cluster_state_cells(run: str, state: str, cutoff: float, **_) -> None:
     tree = analysis.avglinkage(D=D)
     labels = analysis.fclust(tree=tree, cutoff=cutoff)
 
+    clsts = np.unique(labels)
+    medoids = analysis.medoids(D=D, labels=labels)
+    silhouettes = analysis.silhouettes(D=D, labels=labels, medoids=medoids)
+
+    data = {"medoid distance": {}, "medoid silhouette": {}}
+    clstrng = {}
+    for label, medoid in zip(clsts, medoids):
+        members = [i for i, d in enumerate(labels) if d == label]
+        clstrng[str(label)] = {
+            "cells": [int(cell_idxs[i]) for i in members],
+            "medoid": int(cell_idxs[medoid]),
+        }
+        n = len(members)
+        if n >= min_size:
+            print(f"Cluster {label}: {n:,} cells, medoid: {cell_idxs[medoid]}")
+            data["medoid distance"][label] = D[members, medoid].tolist()
+            data["medoid silhouette"][label] = silhouettes[members].tolist()
+
     outdir.mkdir(parents=True, exist_ok=True)
-    fig = plotting.clustering_summary(
+    (outdir / "clustering.json").write_text(json.dumps(clstrng, indent=4))
+
+    fig = plotting.clustering_dendrogram(
         labels=labels, linkage_matrix=tree, cutoff=cutoff, figsize=(8, 4)
     )
     fig.savefig(outdir / "clustering.png", dpi=200)
     plt.close(fig)
 
-    sils = analysis.silhouettes(D=D, labels=labels, medioid)
-
-    data = {}
-    for label in np.unique(labels):
-        members = [i for i, d in enumerate(labels) if d == label]
-        medioid = members[analysis.medioid(D[members, members])]
-        data[label] = {"cells": [cell_idxs[i] for i in members], "medioid": cell_idxs[medioid]}
-        n = len(members)
-        print(f"Cluster {label}: {n:,} cells, medioid: {data['medioid']}")
-        if n > 1:
-            dsts = D[[i for i in members], medioid]
-            
-            # TODO: silhouettes?
-
-    (outdir / "clustering.json").write_text(json.dumps(data, indent=4))
+    gg = plotting.dodged_distros(data=data, figsize=(6, 2))
+    save_ggplot(gg=gg, label=f"{run}/{state}", name="cluster-medoids.png")
 
 
 # cell
@@ -409,15 +412,13 @@ def register(parser: ArgumentParser) -> None:
     statemols_parser = state_subparsers.add_parser("molecules")
     statemols_parser.set_defaults(func=_plot_state_molecules)
 
-    statecutoff_parser = state_subparsers.add_parser("find-clustering-cutoff")
-    statecutoff_parser.set_defaults(func=_find_state_clustering_cutoff)
+    statecutoff_parser = state_subparsers.add_parser("find-clustering")
+    statecutoff_parser.set_defaults(func=_find_state_clustering)
 
     stateclst_parser = state_subparsers.add_parser("cluster")
     stateclst_parser.add_argument("cutoff", type=float)
+    stateclst_parser.add_argument("--min-size", type=int, default=10)
     stateclst_parser.set_defaults(func=_cluster_state_cells)
-
-    statemedioid_parser = state_subparsers.add_parser("medioid")
-    statemedioid_parser.set_defaults(func=_find_state_medioid)
 
     # cell
 

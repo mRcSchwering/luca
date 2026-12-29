@@ -11,8 +11,6 @@ from mizani.formatters import percent_format
 from plotnine import *  # pylint: disable=W0614,W0401
 from scipy.cluster.hierarchy import dendrogram
 
-from src.util import analysis
-
 _PE_WHITE_OUTLINE = [
     path_effects.Stroke(linewidth=3, foreground="white"),
     path_effects.Normal(),
@@ -119,6 +117,68 @@ def distros(
     return (
         ggplot(df, aes(x="x", y="y"))
         + geom_violin(fill="gray", color="gray")
+        + geom_boxplot()
+        + scale_y_continuous(trans=trans)
+        + facet_wrap("w", ncol=ncol, scales="free")
+        + (coord_flip() if flip else None)
+        + theme(figure_size=figsize, axis_title=element_blank())
+    )
+
+
+def distro_series(
+    data: Mapping[str, Mapping[str, Sequence[float]]],
+    xlab: str,
+    psize: float = 1,
+    alpha=0.6,
+    min_n: int = 10,
+    figsize=(8, 6),
+) -> ggplot:
+    cols = []
+    records: list[dict[str, object]] = []
+    for wrap, value in data.items():
+        for col, ys in value.items():
+            cols.append(col)
+            records.extend({"x": col, "y": y, "w": wrap} for y in ys)
+
+    df = pd.DataFrame.from_records(records)
+    df["n"] = df.groupby(["w", "x"])["y"].transform("size")
+    df["w"] = pd.Categorical(df["w"], categories=list(data))
+    df["x"] = pd.Categorical(df["x"], categories=list(dict.fromkeys(cols)), ordered=True)
+
+    avgs = df.groupby(["w", "x"])["y"].mean().reset_index()
+
+    return (
+        ggplot(df, aes(x="x", y="y"))
+        + geom_line(aes(group=1), data=avgs, linetype="dashed", alpha=0.5)
+        + geom_boxplot(data=df[df["n"] >= min_n], outlier_alpha=alpha, outlier_size=psize)
+        + geom_point(data=df[df["n"] < min_n], size=psize, alpha=alpha)
+        + facet_grid("w ~ .", scales="free_y")
+        + labs(x=xlab)
+        + theme(figure_size=figsize, axis_title_y=element_blank())
+    )
+
+
+def dodged_distros(
+    data: dict[str, dict[str, list[float]]],
+    ncol=3,
+    flip: bool = False,
+    trans="identity",
+    figsize=(8, 1.5),
+) -> ggplot:
+    cols = []
+    records = []
+    for wrap, values in data.items():
+        for x, ys in values.items():
+            cols.append(x)
+            records.extend([{"w": wrap, "x": x, "y": y} for y in ys])
+
+    df = pd.DataFrame.from_records(records)
+    df["w"] = pd.Categorical(df["w"], categories=list(data))
+    df["x"] = pd.Categorical(df["x"], categories=list(dict.fromkeys(cols)))
+
+    return (
+        ggplot(df, aes(x="x", y="y"))
+        + geom_violin(color="gray", fill="gray")
         + geom_boxplot()
         + scale_y_continuous(trans=trans)
         + facet_wrap("w", ncol=ncol, scales="free")
@@ -330,66 +390,7 @@ def cell_transcriptome(
     )
 
 
-def clustering_cutoff_sweep(
-    data: Mapping[float, np.ndarray],
-    distance_matrix: np.ndarray,
-    sillab: str = "Silhouette width",
-    sizlab: str = "Cluster size",
-    ncllab: str = "Number of clusters",
-    xlab: str = "Distance cutoff",
-    figsize=(8, 6),
-) -> ggplot:
-    cutoffs = list(data)
-    records: list[dict[str, object]] = []
-    for cutoff, labels in data.items():
-        scores = analysis.silhouettes(distance_matrix, labels)
-        _, sizes = np.unique(labels, return_counts=True)
-        records.extend(
-            {
-                "metric": sillab,
-                "cutoff": str(cutoff),
-                "value": score,
-            }
-            for score in scores
-            if np.isfinite(score)
-        )
-        records.extend(
-            {
-                "metric": sizlab,
-                "cutoff": str(cutoff),
-                "value": size,
-            }
-            for size in sizes
-        )
-        records.append(
-            {
-                "metric": ncllab,
-                "cutoff": str(cutoff),
-                "value": len(sizes),
-            }
-        )
-
-    df = pd.DataFrame.from_records(records)
-    cutoff_labels = [str(cutoff) for cutoff in cutoffs]
-    df["cutoff"] = pd.Categorical(df["cutoff"], categories=cutoff_labels, ordered=True)
-    df["metric"] = pd.Categorical(df["metric"], categories=[ncllab, sizlab, sillab])
-    counts = df.loc[df["metric"] == ncllab]
-    silhouettes = df.loc[df["metric"] == sillab]
-    sizes = df.loc[df["metric"] == sizlab]
-
-    return (
-        ggplot(df, aes(x="cutoff", y="value"))
-        + geom_line(data=counts, mapping=aes(group=1))
-        + geom_point(data=counts)
-        + geom_boxplot(data=silhouettes, width=0.7, outlier_alpha=0.2)
-        + geom_jitter(data=sizes, width=0.06, height=0, alpha=0.6)
-        + facet_grid("metric ~ .", scales="free_y", space={"y": [1, 1, 2], "x": [1]})
-        + labs(x=xlab)
-        + theme(figure_size=figsize, axis_title_y=element_blank())
-    )
-
-
-def clustering_summary(
+def clustering_dendrogram(
     labels: np.ndarray,
     linkage_matrix: Sequence[Sequence[float]] | np.ndarray,
     cutoff: float,
