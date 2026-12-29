@@ -124,14 +124,42 @@ def fclust(tree: np.ndarray, cutoff: float) -> np.ndarray:
     return fcluster(tree, t=cutoff, criterion="distance")
 
 
-def silhouettes(D: np.ndarray, labels: np.ndarray) -> np.ndarray:
-    """Compute each cell's silhouette width from a clustering and its distance matrix"""
-    n_clusters = len(np.unique(labels))
-    if n_clusters < 2:
+def silhouettes(
+    D: np.ndarray,
+    labels: np.ndarray,
+    medoids: np.ndarray | None = None,
+) -> np.ndarray:
+    """Compute cell silhouettes, optionally using supplied cluster medoid indices.
+
+    With no medoids, use the standard silhouette definition based on within-cluster and nearest
+    other-cluster average distances. With medoids, each cell's own-cluster distance is measured
+    to its cluster's medoid, and its other-cluster distance is the nearest other cluster medoid.
+    A single-cluster partition has undefined silhouette values.
+    """
+    l = np.unique(labels)
+    n = len(l)
+    if n < 2:
         return np.full(D.shape[0], np.nan)
-    if n_clusters == len(labels):
-        return np.zeros(D.shape[0])
-    return silhouette_samples(D, labels, metric="precomputed")
+
+    if medoids is None:
+        if n == len(labels):
+            return np.zeros(D.shape[0])
+        return silhouette_samples(D, labels, metric="precomputed")
+
+    i = np.searchsorted(l, labels)
+    a = D[np.arange(len(labels)), medoids[i]]
+    d = D[:, medoids].copy()
+    d[np.arange(len(labels)), i] = np.inf
+    b = d.min(axis=1)
+    max_ab = np.maximum(a, b)
+    s = np.zeros(len(labels), dtype=float)
+    np.divide(
+        b - a,
+        max_ab,
+        out=s,
+        where=np.isfinite(max_ab) & (max_ab > 0),
+    )
+    return s
 
 
 def medioid(M: np.ndarray, minimize: bool = True) -> int:

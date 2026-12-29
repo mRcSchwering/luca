@@ -320,6 +320,8 @@ def _cluster_state_cells(run: str, state: str, cutoff: float, **_) -> None:
     fig.savefig(outdir / "clustering.png", dpi=200)
     plt.close(fig)
 
+    sils = analysis.silhouettes(D=D, labels=labels, medioid)
+
     data = {}
     for label in np.unique(labels):
         members = [i for i, d in enumerate(labels) if d == label]
@@ -329,6 +331,7 @@ def _cluster_state_cells(run: str, state: str, cutoff: float, **_) -> None:
         print(f"Cluster {label}: {n:,} cells, medioid: {data['medioid']}")
         if n > 1:
             dsts = D[[i for i in members], medioid]
+            
             # TODO: silhouettes?
 
     (outdir / "clustering.json").write_text(json.dumps(data, indent=4))
