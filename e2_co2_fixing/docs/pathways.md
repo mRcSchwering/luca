@@ -1,4 +1,4 @@
-# Pathways
+# Pathway Training
 
 | **run** | **mutation rate** | **final growth rate [1/h]** | **simulated time** | **wall time** | **generation** | **success** |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -49,6 +49,13 @@
 | 0-grow-batch-3HP-4HB-2026-12-21T11:44 | 100x | 0 | 14:43:20 | 0:01:33 | 3 |  |
 | 0-grow-batch-3HP-4HB-2026-12-21T14:16 | 1000x | 4 | 2 days, 7:33:20 | 0:14:06 | 32 |  |
 
-## CBB
 
-`0-grow-batch-CBB-2026-12-21T10:50`
+## Missing Co-Substrate Transporters
+
+- cells end up removing some co-substrate transporters (e.g. Fe-ox, Fd-ox)
+- I thought this means they will accumulate them after several cell divisions and stall metabolism
+- turns out this doesn't happen
+- since they evenly share molecules upon cell division, co-substrate concentrations converge
+- it's a geometric series with r=1/2 where a is the concentration of co-substrate created before division
+- this means it converges at around 2 times a
+- so all co-substrates that can be 2 x a concentrated without stalling metabolism don't need to be exported

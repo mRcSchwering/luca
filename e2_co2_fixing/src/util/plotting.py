@@ -369,6 +369,7 @@ def cell_transcriptome(
                     records.append({**rec, "start": n, "stop": n + dom_end})
 
     df = pd.DataFrame.from_records(records)
+    df["tag"] = [d if len(d) < 201 else d[:197] + "..." for d in df["tag"]]
     tags = (
         df.loc[df["dir"] == "fwd", "tag"].unique().tolist()
         + ["genome"]
